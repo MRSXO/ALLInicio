@@ -1,0 +1,742 @@
+package com.luismi.launcher;
+
+import android.app.*;
+import android.app.role.RoleManager;
+import android.content.*;
+import android.content.pm.*;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.media.tv.*;
+import android.net.Uri;
+import android.os.*;
+import android.provider.Settings;
+import android.text.*;
+import android.view.*;
+import android.widget.*;
+import org.json.JSONObject;
+import org.json.JSONArray;
+import java.io.*;
+import java.net.*;
+import java.text.Collator;
+import java.util.*;
+import java.net.*;
+import android.media.AudioManager;
+import android.app.DownloadManager;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.KeyEvent;
+
+public class MainActivity extends Activity {
+    static class App { String name, pkg; Drawable icon; Intent intent; }
+    static final int[] COLORS = {0xFF0A84FF, 0xFF5E5CE6, 0xFF409CFF, 0xFF30D158, 0xFFFF9F0A, 0xFFFF375F};
+    static final String[] COLOR_NAMES = {"Grafito", "Medianoche", "Océano", "Bosque", "Arena", "Rosa"};
+    static final String[] FILTERS = {"Sin filtro", "Amarillo suave", "Amarillo fuerte", "Ámbar", "Oscuro", "Rojo noche"};
+    static final int[] TINTS = {0, 0x22FFE000, 0x44FFE000, 0x44FF8800, 0x77000000, 0x55990000};
+    static final String[] STREAMING = {"netflix", "youtube", "crunchyroll", "disney", "primevideo", "amazon.avod", "amazonvideo", "wbd.stream", "hbo", "vix", "paramount", "plutotv", "pluto.tv", "twitch", "spotify", "appletv", "plexapp"};
+    static List<App> apps;
+    static View overlay;
+
+    SharedPreferences prefs;
+    ImageView background;
+    LinearLayout buttons, content;
+    TextView weather, heroName, heroSub;
+    boolean loading;
+    AbstractBg abstractBg;
+    View saver;
+    final Handler idle = new Handler(Looper.getMainLooper());
+    final Runnable showSaver = this::showSaver;
+    ImageView heroIcon;
+    View tint;
+    String query = "";
+    boolean cinema, dirty = true;
+    long lastWeather;
+
+    final BroadcastReceiver packages = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { apps = null; dirty = true; }
+    };
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        prefs = getSharedPreferences("allinicio", MODE_PRIVATE);
+        IntentFilter f = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
+        f.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        f.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        f.addDataScheme("package");
+        registerReceiver(packages, f);
+
+        FrameLayout root = new FrameLayout(this);
+        GradientDrawable rootBg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{0xFF1C1C1E, 0xFF000000, 0xFF101014});
+        root.setBackground(rootBg);
+        abstractBg = new AbstractBg(this);
+        root.addView(abstractBg);
+        background = new ImageView(this);
+        background.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        background.setColorFilter(0x80000000, PorterDuff.Mode.SRC_ATOP);
+        root.addView(background);
+        LinearLayout page = column();
+        page.setPadding(dp(40), dp(14), dp(40), 0);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextClock clock = new TextClock(this);
+        clock.setFormat12Hour("h:mm a"); clock.setFormat24Hour("HH:mm");
+        clock.setTextSize(38); clock.setTextColor(Color.WHITE); clock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL)); clock.setLetterSpacing(-0.02f);
+        TextClock date = new TextClock(this);
+        date.setFormat12Hour("EEEE d 'de' MMMM"); date.setFormat24Hour("EEEE d 'de' MMMM");
+        date.setTextLocale(new Locale("es", "MX"));
+        date.setTextSize(17); date.setTextColor(0xFFAEAEB2); date.setPadding(dp(20), 0, dp(20), 0);
+        weather = text(prefs.getString("weather", "Mérida: cargando…"), 17);
+        weather.setTextColor(0xFFAEAEB2); weather.setPadding(dp(16), dp(8), dp(16), dp(8)); style(weather); weather.setFocusable(false);
+        top.addView(clock); top.addView(date); top.addView(weather);
+        page.addView(top);
+        LinearLayout hero = column();
+        hero.setGravity(Gravity.CENTER);
+        heroIcon = new ImageView(this);
+        hero.addView(heroIcon, new LinearLayout.LayoutParams(dp(56), dp(56)));
+        heroName = text("ALLInicio", 30);
+        heroName.setTypeface(Typeface.DEFAULT_BOLD);
+        heroName.setGravity(Gravity.CENTER);
+        heroName.setPadding(0, dp(8), 0, 0);
+        hero.addView(heroName);
+        heroSub = text("Elige una app", 14);
+        heroSub.setTextColor(0xFFAEAEB2);
+        heroSub.setGravity(Gravity.CENTER);
+        hero.addView(heroSub);
+        page.addView(hero, new LinearLayout.LayoutParams(-1, dp(150)));
+        HorizontalScrollView bar = new HorizontalScrollView(this);
+        bar.setHorizontalScrollBarEnabled(false);
+        GradientDrawable dock = new GradientDrawable();
+        dock.setColor(0x1AFFFFFF); dock.setStroke(dp(1), 0x2EFFFFFF); dock.setCornerRadius(dp(28));
+        bar.setBackground(dock);
+        bar.setPadding(dp(10), dp(4), dp(10), dp(4));
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(-1, -2);
+        barLp.setMargins(0, dp(8), 0, dp(4));
+        bar.setLayoutParams(barLp);
+        buttons = new LinearLayout(this);
+        bar.addView(buttons);
+        page.addView(bar);
+        ScrollView scroll = new ScrollView(this);
+        content = column();
+        scroll.setVerticalScrollBarEnabled(false); scroll.setFadingEdgeLength(dp(48)); scroll.addView(content);
+        page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        root.addView(page);
+        tint = new View(this);
+        root.addView(tint);
+        setContentView(root);
+        loadBackground();
+        buildButtons();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (dirty) render();
+        if (!prefs.getBoolean("askedDefault", false) && Build.VERSION.SDK_INT >= 29) {
+            RoleManager r = getSystemService(RoleManager.class);
+            if (r != null && r.isRoleAvailable(RoleManager.ROLE_HOME) && !r.isRoleHeld(RoleManager.ROLE_HOME)) {
+                prefs.edit().putBoolean("askedDefault", true).apply();
+                new AlertDialog.Builder(this)
+                    .setTitle("¿ALLInicio al encender?")
+                    .setMessage("Para que el proyector entre directo a ALLInicio al prenderlo, elígela como pantalla de inicio predeterminada.")
+                    .setPositiveButton("Elegir ahora", (d, w) -> setDefault())
+                    .setNegativeButton("Luego", null).show();
+            }
+        }
+        if (Settings.canDrawOverlays(this)) applyFilter();
+        if (System.currentTimeMillis() - lastWeather > 15 * 60000) loadWeather();
+        greet();
+        nightMode();
+        startControl();
+        resetIdle();
+    }
+
+    @Override protected void onDestroy() { unregisterReceiver(packages); super.onDestroy(); }
+
+    @Override public void onBackPressed() {
+        if (!query.isEmpty() || cinema) { query = ""; cinema = false; render(); }
+    }
+
+    int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    int accent() { return COLORS[prefs.getInt("color", 0)]; }
+    LinearLayout column() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); return l; }
+    TextView text(String s, int size) {
+        TextView t = new TextView(this);
+        t.setText(s); t.setTextSize(size); t.setTextColor(Color.WHITE);
+        return t;
+    }
+    void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
+    boolean start(Intent i) {
+        try { startActivity(i); return true; } catch (Exception e) { return false; }
+    }
+
+    void style(View v) {
+        GradientDrawable normal = new GradientDrawable(), focus = new GradientDrawable();
+        normal.setColor(0x24FFFFFF); normal.setStroke(dp(1), 0x38FFFFFF); normal.setCornerRadius(dp(18));
+        focus.setColor(0x60FFFFFF); focus.setStroke(dp(2), 0xE6FFFFFF); focus.setCornerRadius(dp(18));
+        StateListDrawable s = new StateListDrawable();
+        s.addState(new int[]{android.R.attr.state_focused}, focus);
+        s.addState(new int[]{android.R.attr.state_pressed}, focus);
+        s.addState(new int[]{}, normal);
+        v.setBackground(s);
+        v.setFocusable(true);
+        v.setOnFocusChangeListener((view, focused) -> {
+            view.animate().scaleX(focused ? 1.05f : 1f).scaleY(focused ? 1.05f : 1f)
+                .setDuration(160).start();
+            view.setElevation(focused ? dp(12) : 0);
+            if (focused && view.getTag() instanceof App && heroName != null) {
+                App a = (App) view.getTag();
+                heroName.setText(a.name);
+                heroSub.setText("Pulsa OK para abrir");
+                if (abstractBg != null) abstractBg.tint(dominant(a.icon));
+                heroIcon.setImageDrawable(a.icon.getConstantState() == null ? a.icon
+                    : a.icon.getConstantState().newDrawable());
+            }
+        });
+    }
+
+    void button(String label, Runnable action) {
+        TextView t = text(label, 14);
+        t.setPadding(dp(18), dp(10), dp(18), dp(10));
+        style(t);
+        t.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+        p.setMargins(dp(3), dp(6), dp(3), dp(6));
+        buttons.addView(t, p);
+    }
+
+    void buildButtons() {
+        buttons.removeAllViews();
+        button("Predeterminada", this::setDefault);
+        button("Favoritas", this::pickFavorites);
+        button("Optimizar", () -> toast("RAM liberada: " + freeMemory() + " MB"));
+        button("Modo Juego: " + (prefs.getBoolean("game", false) ? "SÍ" : "NO"), () -> {
+            boolean on = !prefs.getBoolean("game", false);
+            prefs.edit().putBoolean("game", on).apply();
+            if (on) {
+                prefs.edit().putInt("filter", 0).apply();
+                applyFilter();
+                toast("Modo Juego activado. RAM liberada: " + freeMemory() + " MB");
+            } else toast("Modo Juego desactivado");
+            buildButtons();
+            buttons.getChildAt(3).requestFocus();
+        });
+        button("Fondo", () -> {
+            if (!photo().exists()) { pickPhoto(); return; }
+            prefs.edit().putBoolean("background", !prefs.getBoolean("background", true)).apply();
+            loadBackground();
+        });
+        buttons.getChildAt(4).setOnLongClickListener(v -> { pickPhoto(); return true; });
+        button("Buscar", this::search);
+        button("Modo Cine", this::cinemaMode);
+        button("HDMI 1", () -> hdmi(1));
+        button("HDMI 2", () -> hdmi(2));
+        button("Actualizar", this::checkUpdate);
+        button("Respaldo", this::backup);
+        button("Tema", () -> new AlertDialog.Builder(this).setTitle("Color del tema")
+            .setItems(COLOR_NAMES, (d, i) -> { prefs.edit().putInt("color", i).apply(); buildButtons(); render(); }).show());
+    }
+
+    void loadApps() {
+        if (apps != null) return;
+        PackageManager pm = getPackageManager();
+        Map<String, App> found = new HashMap<>();
+        for (String category : new String[]{Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_LEANBACK_LAUNCHER})
+            for (ResolveInfo r : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(category), 0)) {
+                ActivityInfo a = r.activityInfo;
+                add(found, pm, a.packageName, new Intent(Intent.ACTION_MAIN).addCategory(category).setClassName(a.packageName, a.name));
+            }
+        for (ApplicationInfo a : pm.getInstalledApplications(0)) {
+            if (found.containsKey(a.packageName)) continue;
+            Intent i = pm.getLaunchIntentForPackage(a.packageName);
+            if (i == null) i = pm.getLeanbackLaunchIntentForPackage(a.packageName);
+            if (i != null) add(found, pm, a.packageName, i);
+        }
+        apps = new ArrayList<>(found.values());
+        Collator order = Collator.getInstance(new Locale("es"));
+        apps.sort((x, y) -> order.compare(x.name, y.name));
+    }
+
+    void add(Map<String, App> found, PackageManager pm, String pkg, Intent intent) {
+        if (pkg.equals(getPackageName()) || found.containsKey(pkg)) return;
+        try {
+            ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
+            App a = new App();
+            a.pkg = pkg;
+            a.name = info.loadLabel(pm).toString();
+            a.icon = info.loadIcon(pm);
+            a.intent = intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            found.put(pkg, a);
+        } catch (PackageManager.NameNotFoundException e) { }
+    }
+
+    boolean isStreaming(App a) {
+        String p = a.pkg.toLowerCase(Locale.ROOT);
+        for (String k : STREAMING) if (p.contains(k)) return true;
+        return a.name.equalsIgnoreCase("Max");
+    }
+
+    void render() {
+        dirty = false;
+        if (apps == null) {
+            content.removeAllViews();
+            TextView wait = text("Cargando tus apps…", 16);
+            wait.setTextColor(0xFFAEAEB2);
+            wait.setPadding(dp(4), dp(16), 0, 0);
+            content.addView(wait);
+            if (!loading) {
+                loading = true;
+                new Thread(() -> {
+                    loadApps();
+                    runOnUiThread(() -> { loading = false; render(); });
+                }).start();
+            }
+            return;
+        }
+        content.removeAllViews();
+        List<App> mine = new ArrayList<>(), favorites = new ArrayList<>(), streaming = new ArrayList<>(), result = new ArrayList<>();
+        Set<String> fav = prefs.getStringSet("favorites", new HashSet<>());
+        for (App a : apps) {
+            if (a.pkg.startsWith("com.luismi.")) mine.add(a);
+            if (fav.contains(a.pkg)) favorites.add(a);
+            if (isStreaming(a)) streaming.add(a);
+            if (a.name.toLowerCase().contains(query.toLowerCase())) result.add(a);
+        }
+        if (!query.isEmpty() || cinema) {
+            TextView all = text("Ver todas", 16);
+            all.setPadding(dp(14), dp(8), dp(14), dp(8));
+            style(all);
+            all.setOnClickListener(v -> { query = ""; cinema = false; render(); });
+            content.addView(all, new LinearLayout.LayoutParams(-2, -2));
+            if (cinema) section("Streaming", streaming);
+            else section("Resultados de «" + query + "»", result);
+            all.requestFocus();
+            return;
+        }
+        List<App> recents = recentApps();
+        dockRow(!recents.isEmpty() ? recents : favorites.isEmpty() ? streaming : favorites);
+        section("Mis apps creadas para ti", mine);
+        section("Streaming", streaming);
+        section("Todas las apps", apps);
+    }
+
+    void section(String title, List<App> list) {
+        TextView h = text(title, 20);
+        h.setTextColor(0xCCFFFFFF); h.setTypeface(Typeface.DEFAULT_BOLD);
+        h.setPadding(dp(4), dp(22), 0, dp(10));
+        content.addView(h);
+        if (list.isEmpty()) { TextView e = text("Sin apps por ahora", 14); e.setTextColor(0xFF8E8E93); e.setPadding(dp(4),0,0,dp(8)); content.addView(e); }
+        LinearLayout row = null;
+        for (int n = 0; n < list.size(); n++) {
+            if (n % 4 == 0) { row = new LinearLayout(this); row.setWeightSum(4); content.addView(row); }
+            App a = list.get(n);
+            LinearLayout card = column();
+            card.setGravity(Gravity.CENTER);
+            card.setTag(a);
+            style(card);
+            ImageView icon = new ImageView(this);
+            icon.setImageDrawable(a.icon.getConstantState() == null ? a.icon : a.icon.getConstantState().newDrawable());
+            card.setPadding(dp(8), dp(16), dp(8), dp(12));
+            card.addView(icon, new LinearLayout.LayoutParams(dp(64), dp(64)));
+            TextView name = text(a.name, 13); name.setTextColor(0xE6FFFFFF); name.setPadding(0, dp(10), 0, 0);
+            name.setSingleLine(); name.setEllipsize(TextUtils.TruncateAt.END); name.setGravity(Gravity.CENTER);
+            card.addView(name, new LinearLayout.LayoutParams(-1, -2));
+            card.setOnClickListener(v -> openApp(a));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(118), 1);
+            p.setMargins(dp(6), dp(6), dp(6), dp(6));
+            row.addView(card, p);
+        }
+    }
+
+    void setDefault() {
+        if (Build.VERSION.SDK_INT >= 29) {
+            RoleManager r = getSystemService(RoleManager.class);
+            if (r.isRoleHeld(RoleManager.ROLE_HOME)) { toast("ALLInicio ya es la predeterminada"); return; }
+            if (r.isRoleAvailable(RoleManager.ROLE_HOME)) {
+                try { startActivityForResult(r.createRequestRoleIntent(RoleManager.ROLE_HOME), 2); return; } catch (Exception e) { }
+            }
+        }
+        if (!start(new Intent(Settings.ACTION_HOME_SETTINGS)) && !start(new Intent("android.settings.MANAGE_DEFAULT_APPS_SETTINGS"))) {
+            start(new Intent(Settings.ACTION_SETTINGS));
+            toast("Busca Apps predeterminadas y elige ALLInicio");
+        }
+    }
+
+    void pickFavorites() {
+        loadApps();
+        List<App> list = apps;
+        Set<String> chosen = new HashSet<>(prefs.getStringSet("favorites", new HashSet<>()));
+        String[] names = new String[list.size()];
+        boolean[] checked = new boolean[list.size()];
+        for (int i = 0; i < names.length; i++) { names[i] = list.get(i).name; checked[i] = chosen.contains(list.get(i).pkg); }
+        new AlertDialog.Builder(this).setTitle("Elige tus favoritas")
+            .setMultiChoiceItems(names, checked, (d, i, on) -> { if (on) chosen.add(list.get(i).pkg); else chosen.remove(list.get(i).pkg); })
+            .setPositiveButton("Guardar", (d, w) -> { prefs.edit().putStringSet("favorites", chosen).apply(); render(); })
+            .setNegativeButton("Cancelar", null).show();
+    }
+
+    long availableMb() {
+        ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
+        getSystemService(ActivityManager.class).getMemoryInfo(m);
+        return m.availMem / 1048576;
+    }
+
+    long freeMemory() {
+        long before = availableMb();
+        ActivityManager am = getSystemService(ActivityManager.class);
+        loadApps();
+        for (App a : apps) am.killBackgroundProcesses(a.pkg);
+        SystemClock.sleep(400);
+        return Math.max(0, availableMb() - before);
+    }
+
+    void search() {
+        EditText input = new EditText(this);
+        input.setSingleLine();
+        input.setText(query);
+        input.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void afterTextChanged(Editable s) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { cinema = false; query = s.toString().trim(); render(); }
+        });
+        AlertDialog d = new AlertDialog.Builder(this).setTitle("Buscar app").setView(input)
+            .setPositiveButton("Listo", null)
+            .setNegativeButton("Ver todas", (x, w) -> { query = ""; render(); }).create();
+        d.getWindow().setGravity(Gravity.TOP);
+        d.show();
+        input.requestFocus();
+    }
+
+    void cinemaMode() {
+        freeMemory();
+        new AlertDialog.Builder(this).setTitle("Filtro de pantalla").setItems(FILTERS, (d, i) -> {
+            prefs.edit().putInt("filter", i).apply();
+            cinema = true; query = "";
+            render();
+            applyFilter();
+            if (i > 0 && !Settings.canDrawOverlays(this))
+                new AlertDialog.Builder(this).setMessage("Para que el filtro se vea también dentro de Netflix, YouTube, etc., activa «Mostrar sobre otras apps» para ALLInicio.")
+                    .setPositiveButton("Activar", (x, w) -> {
+                        if (!start(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))))
+                            toast("Tu proyector no permite activarlo; el filtro solo se verá en el inicio");
+                    })
+                    .setNegativeButton("Solo en el inicio", null).show();
+        }).show();
+    }
+
+    void applyFilter() {
+        int color = TINTS[prefs.getInt("filter", 0)];
+        WindowManager wm = (WindowManager) getApplicationContext().getSystemService(WINDOW_SERVICE);
+        if (overlay != null) { wm.removeView(overlay); overlay = null; }
+        boolean global = Build.VERSION.SDK_INT >= 26 && Settings.canDrawOverlays(this);
+        tint.setBackgroundColor(global ? 0 : color);
+        if (!global || color == 0) return;
+        overlay = new View(getApplicationContext());
+        overlay.setBackgroundColor(color);
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(-1, -1, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT);
+        p.alpha = 0.8f;
+        wm.addView(overlay, p);
+    }
+
+    void hdmi(int number) {
+        try {
+            TvInputManager tv = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
+            List<String> ids = new ArrayList<>();
+            if (tv != null) for (TvInputInfo i : tv.getTvInputList())
+                if (i.getType() == TvInputInfo.TYPE_HDMI) ids.add(i.getId());
+            Collections.sort(ids);
+            if (ids.size() >= number && start(new Intent(Intent.ACTION_VIEW, TvContract.buildChannelUriForPassthroughInput(ids.get(number - 1))))) return;
+        } catch (Exception e) { }
+        toast("No puedo cambiar directo a HDMI " + number + ". Elígelo aquí o con el botón de fuente del control.");
+        if (!start(new Intent("android.settings.TV_INPUT_SETTINGS"))) start(new Intent(Settings.ACTION_SETTINGS));
+    }
+
+    File photo() { return new File(getFilesDir(), "fondo"); }
+
+    void pickPhoto() {
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+        try { startActivityForResult(i, 1); } catch (Exception e) { toast("Instala un explorador de archivos para elegir la foto"); }
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        if (request != 1 || result != RESULT_OK || data == null || data.getData() == null) return;
+        try (InputStream in = getContentResolver().openInputStream(data.getData()); OutputStream out = new FileOutputStream(photo())) {
+            byte[] buf = new byte[65536];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+        } catch (Exception e) { toast("No se pudo copiar la foto"); return; }
+        prefs.edit().putBoolean("background", true).apply();
+        loadBackground();
+    }
+
+    void loadBackground() {
+        background.setImageDrawable(null);
+        if (!photo().exists() || !prefs.getBoolean("background", true)) return;
+        new Thread(this::decodeBackground).start();
+    }
+
+    void decodeBackground() {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(photo().getPath(), o);
+        o.inSampleSize = 1;
+        while (o.outWidth / (o.inSampleSize * 2) >= 1280 && o.outHeight / (o.inSampleSize * 2) >= 720) o.inSampleSize *= 2;
+        o.inJustDecodeBounds = false;
+        o.inPreferredConfig = Bitmap.Config.RGB_565;
+        android.graphics.Bitmap bmp = BitmapFactory.decodeFile(photo().getPath(), o);
+        runOnUiThread(() -> background.setImageBitmap(bmp));
+    }
+
+    void loadWeather() {
+        lastWeather = System.currentTimeMillis();
+        new Thread(() -> {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL("https://api.open-meteo.com/v1/forecast?latitude=20.97&longitude=-89.62&current=temperature_2m,weather_code").openConnection();
+                c.setConnectTimeout(10000); c.setReadTimeout(10000);
+                StringBuilder s = new StringBuilder();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream()))) {
+                    for (String line; (line = r.readLine()) != null; ) s.append(line);
+                }
+                JSONObject now = new JSONObject(s.toString()).getJSONObject("current");
+                int k = now.getInt("weather_code");
+                String sky = k == 0 ? "Despejado" : k <= 2 ? "Parcialmente nublado" : k == 3 ? "Nublado" : k <= 48 ? "Niebla"
+                    : k <= 57 ? "Llovizna" : k <= 67 ? "Lluvia" : k <= 77 ? "Nieve" : k <= 82 ? "Chubascos" : k <= 86 ? "Nevadas" : "Tormenta";
+                String result = "Mérida " + Math.round(now.getDouble("temperature_2m")) + "°C · " + sky;
+                prefs.edit().putString("weather", result).apply();
+                runOnUiThread(() -> weather.setText(result));
+            } catch (Exception e) { lastWeather = 0; }
+        }).start();
+    }
+
+    void openApp(App a) {
+        List<String> r = new ArrayList<>(Arrays.asList(prefs.getString("recents", "").split(",")));
+        r.remove(a.pkg); r.remove("");
+        r.add(0, a.pkg);
+        while (r.size() > 8) r.remove(r.size() - 1);
+        prefs.edit().putString("recents", String.join(",", r)).apply();
+        if (!start(a.intent)) toast("No se pudo abrir " + a.name);
+    }
+
+    List<App> recentApps() {
+        List<App> out = new ArrayList<>();
+        if (apps == null) return out;
+        for (String pkg : prefs.getString("recents", "").split(","))
+            for (App a : apps) if (a.pkg.equals(pkg)) out.add(a);
+        return out;
+    }
+
+    int dominant(Drawable d) {
+        try {
+            Bitmap b = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888);
+            Canvas cv = new Canvas(b);
+            d.setBounds(0, 0, 24, 24); d.draw(cv);
+            long r = 0, g = 0, bl = 0; int n = 0;
+            for (int x = 0; x < 24; x++) for (int y = 0; y < 24; y++) {
+                int c = b.getPixel(x, y);
+                if (Color.alpha(c) > 200) { r += Color.red(c); g += Color.green(c); bl += Color.blue(c); n++; }
+            }
+            if (n == 0) return 0;
+            return Color.argb(70, (int) (r / n), (int) (g / n), (int) (bl / n));
+        } catch (Exception e) { return 0; }
+    }
+
+    void greet() {
+        int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        String g = h < 6 ? "Buenas noches" : h < 12 ? "Buenos días" : h < 20 ? "Buenas tardes" : "Buenas noches";
+        if (heroSub != null && heroName != null && "ALLInicio".equals(heroName.getText().toString()))
+            heroSub.setText(g + ", Luismi · " + prefs.getString("weather", "Mérida"));
+    }
+
+    void nightMode() {
+        int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        if ((h >= 22 || h < 6) && prefs.getInt("filter", 0) == 0) {
+            prefs.edit().putInt("filter", 3).apply();
+            applyFilter();
+            toast("Modo noche: filtro ámbar activado");
+        }
+    }
+
+    void resetIdle() {
+        idle.removeCallbacks(showSaver);
+        if (saver != null) { saver.setVisibility(View.GONE); }
+        idle.postDelayed(showSaver, 180000);
+    }
+
+    void showSaver() {
+        if (saver == null) {
+            FrameLayout f = new FrameLayout(this);
+            f.setBackgroundColor(0xE6000000);
+            TextClock c = new TextClock(this);
+            c.setFormat12Hour("h:mm"); c.setFormat24Hour("HH:mm");
+            c.setTextSize(90); c.setTextColor(Color.WHITE);
+            c.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+            c.setGravity(Gravity.CENTER);
+            f.addView(c, new FrameLayout.LayoutParams(-1, -1));
+            saver = f;
+            ((FrameLayout) getWindow().getDecorView()).addView(saver, new FrameLayout.LayoutParams(-1, -1));
+        }
+        saver.setVisibility(View.VISIBLE);
+        saver.bringToFront();
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        boolean wasSaver = saver != null && saver.getVisibility() == View.VISIBLE;
+        resetIdle();
+        if (wasSaver) return true;
+        return super.dispatchKeyEvent(e);
+    }
+
+    void backup() {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("favorites", new JSONArray(prefs.getStringSet("favorites", new HashSet<>())));
+            o.put("recents", prefs.getString("recents", ""));
+            o.put("color", prefs.getInt("color", 0));
+            o.put("filter", prefs.getInt("filter", 0));
+            File dir = new File(android.os.Environment.getExternalStoragePublicDirectory(
+                android.os.Environment.DIRECTORY_DOWNLOADS), "ALLInicio-respaldo.json");
+            try (FileOutputStream out = new FileOutputStream(dir)) { out.write(o.toString().getBytes("UTF-8")); }
+            toast("Respaldo guardado en Descargas");
+        } catch (Exception e) { toast("No se pudo guardar el respaldo"); }
+    }
+
+    void checkUpdate() {
+        toast("Buscando actualización en GitHub…");
+        new Thread(() -> {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(
+                    "https://api.github.com/repos/MRSXO/ALLInicio/releases/latest").openConnection();
+                c.setRequestProperty("Accept", "application/vnd.github+json");
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream()))) {
+                    for (String line; (line = r.readLine()) != null; ) sb.append(line);
+                }
+                JSONArray assets = new JSONObject(sb.toString()).getJSONArray("assets");
+                String url = null;
+                for (int i = 0; i < assets.length(); i++) {
+                    JSONObject a = assets.getJSONObject(i);
+                    if (a.getString("name").endsWith(".apk")) url = a.getString("browser_download_url");
+                }
+                if (url == null) { runOnUiThread(() -> toast("Aún no hay APK publicado en GitHub")); return; }
+                DownloadManager dm = getSystemService(DownloadManager.class);
+                DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+                req.setTitle("ALLInicio actualización");
+                req.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "ALLInicio-nuevo.apk");
+                req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                dm.enqueue(req);
+                runOnUiThread(() -> toast("Descargando actualización; instálala desde Descargas al terminar"));
+            } catch (Exception e) {
+                runOnUiThread(() -> toast("Sin actualización: crea primero el repo ALLInicio en GitHub"));
+            }
+        }).start();
+    }
+
+    boolean controlOn;
+    void startControl() {
+        if (controlOn) return;
+        controlOn = true;
+        new Thread(() -> {
+            try (DatagramSocket udp = new DatagramSocket(8791)) {
+                byte[] buf = new byte[256];
+                while (true) {
+                    DatagramPacket pk = new DatagramPacket(buf, buf.length);
+                    udp.receive(pk);
+                    byte[] reply = "ALLINICIO".getBytes("UTF-8");
+                    udp.send(new DatagramPacket(reply, reply.length, pk.getAddress(), pk.getPort()));
+                }
+            } catch (Exception e) { }
+        }).start();
+        new Thread(() -> {
+            try (ServerSocket server = new ServerSocket(8790)) {
+                while (true) {
+                    Socket client = server.accept();
+                    new Thread(() -> handleControl(client)).start();
+                }
+            } catch (Exception e) { }
+        }).start();
+    }
+
+    void handleControl(Socket client) {
+        try (BufferedReader in = new BufferedReader(new InputStreamReader(client.getInputStream()));
+             OutputStream out = client.getOutputStream()) {
+            String cmd = in.readLine();
+            if (cmd == null) return;
+            AudioManager am = getSystemService(AudioManager.class);
+            if (cmd.equals("VOL_UP")) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI);
+            else if (cmd.equals("VOL_DOWN")) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI);
+            else if (cmd.equals("MUTE")) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, AudioManager.FLAG_SHOW_UI);
+            else if (cmd.equals("HOME")) runOnUiThread(() ->
+                startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
+            else if (cmd.startsWith("OPEN ")) {
+                String pkg = cmd.substring(5).trim();
+                runOnUiThread(() -> {
+                    Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+                    if (i == null) i = getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
+                    if (i != null) start(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                });
+            } else if (cmd.equals("LIST")) {
+                loadApps();
+                StringBuilder sb = new StringBuilder();
+                for (App a : apps) sb.append(a.pkg).append("\t").append(a.name).append("\n");
+                out.write(sb.toString().getBytes("UTF-8"));
+            }
+            out.write("OK\n".getBytes("UTF-8"));
+            out.flush();
+        } catch (Exception e) { }
+    }
+
+    void dockRow(List<App> list) {
+        if (list.isEmpty()) return;
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        GradientDrawable dockBg = new GradientDrawable();
+        dockBg.setColor(0x33FFFFFF); dockBg.setStroke(dp(1), 0x40FFFFFF); dockBg.setCornerRadius(dp(30));
+        hs.setBackground(dockBg);
+        hs.setPadding(dp(14), dp(12), dp(14), dp(12));
+        LinearLayout row = new LinearLayout(this);
+        int max = Math.min(list.size(), 8);
+        for (int i = 0; i < max; i++) {
+            App a = list.get(i);
+            LinearLayout tile = new LinearLayout(this);
+            tile.setOrientation(LinearLayout.HORIZONTAL);
+            tile.setGravity(Gravity.CENTER_VERTICAL);
+            tile.setTag(a);
+            style(tile);
+            ImageView icon = new ImageView(this);
+            icon.setImageDrawable(a.icon.getConstantState() == null ? a.icon
+                : a.icon.getConstantState().newDrawable());
+            tile.addView(icon, new LinearLayout.LayoutParams(dp(44), dp(44)));
+            TextView name = text(a.name, 16);
+            name.setTypeface(Typeface.DEFAULT_BOLD);
+            name.setSingleLine();
+            name.setPadding(dp(12), 0, dp(6), 0);
+            tile.addView(name);
+            tile.setPadding(dp(18), dp(14), dp(18), dp(14));
+            tile.setOnClickListener(v -> openApp(a));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(76));
+            p.setMargins(dp(6), 0, dp(6), 0);
+            row.addView(tile, p);
+        }
+        hs.addView(row);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
+        hp.setMargins(0, dp(10), 0, dp(4));
+        content.addView(hs, hp);
+    }
+
+    static class AbstractBg extends View {
+        int tintColor;
+        AbstractBg(Context c) { super(c); }
+        void tint(int c) { tintColor = c; invalidate(); }
+        @Override protected void onDraw(Canvas cv) {
+            int w = getWidth(), h = getHeight();
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setColor(0xFF0A0A0C); cv.drawRect(0, 0, w, h, p);
+            p.setColor(0xFF0E7C86); cv.drawCircle(w * 0.06f, h * 0.18f, h * 0.34f, p);
+            p.setColor(0xFFFFD60A); cv.drawCircle(w * 0.62f, -h * 0.10f, h * 0.30f, p);
+            p.setColor(0xFF64D2FF); cv.drawCircle(w * 0.98f, h * 0.30f, h * 0.38f, p);
+            p.setColor(0xFFFF9F0A); cv.drawCircle(w * 0.30f, h * 1.02f, h * 0.34f, p);
+            p.setColor(0xFFBF5AF2); cv.drawCircle(w * 0.82f, h * 1.05f, h * 0.30f, p);
+            p.setColor(0x66000000); cv.drawRect(0, 0, w, h, p);
+            if (tintColor != 0) { p.setColor(tintColor); cv.drawRect(0, 0, w, h, p); }
+        }
+    }
+}
