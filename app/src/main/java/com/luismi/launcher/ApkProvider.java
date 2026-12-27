@@ -11,9 +11,25 @@ import java.io.FileNotFoundException;
 public class ApkProvider extends ContentProvider {
     @Override public boolean onCreate() { return true; }
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        String name = uri.getLastPathSegment();
         File f = new File(android.os.Environment.getExternalStoragePublicDirectory(
-            android.os.Environment.DIRECTORY_DOWNLOADS), uri.getLastPathSegment());
+            android.os.Environment.DIRECTORY_DOWNLOADS), name);
+        if (!f.exists()) f = findFile(android.os.Environment.getExternalStorageDirectory(), name, 3);
+        if (f == null) throw new FileNotFoundException(name);
         return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
+    }
+    private File findFile(File dir, String name, int depth) {
+        if (dir == null || depth < 0) return null;
+        File[] files = dir.listFiles();
+        if (files == null) return null;
+        for (File f : files) {
+            if (f.isFile() && f.getName().equals(name)) return f;
+            if (f.isDirectory() && !f.getName().startsWith(".") && !f.getName().equals("Android")) {
+                File r = findFile(f, name, depth - 1);
+                if (r != null) return r;
+            }
+        }
+        return null;
     }
     @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) { return null; }
     @Override public String getType(Uri u) { return "application/vnd.android.package-archive"; }
