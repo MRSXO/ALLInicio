@@ -23,5 +23,6 @@
         <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
       </intent-filter>
     </receiver>
-  </application>
+          <provider android:name=".ApkProvider" android:authorities="com.luismi.launcher.files" android:exported="false" android:grantUriPermissions="true" />
+    </application>
 </manifest>
