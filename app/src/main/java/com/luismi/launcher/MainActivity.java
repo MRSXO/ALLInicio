@@ -639,8 +639,18 @@ public class MainActivity extends Activity {
                 req.setTitle("ALLInicio actualización");
                 req.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "ALLInicio-nuevo.apk");
                 req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                dm.enqueue(req);
-                runOnUiThread(() -> toast("Descargando actualización; instálala desde Descargas al terminar"));
+                long id = dm.enqueue(req);
+                runOnUiThread(() -> {
+                    toast("Descargando actualización… se instalará sola");
+                    registerReceiver(new android.content.BroadcastReceiver() {
+                        @Override public void onReceive(android.content.Context c, Intent i) {
+                            if (i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) == id) {
+                                try { unregisterReceiver(this); } catch (Exception ignored) {}
+                                instalarApk("ALLInicio-nuevo.apk");
+                            }
+                        }
+                    }, new android.content.IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE));
+                });
             } catch (Exception e) {
                 runOnUiThread(() -> toast("Sin actualización: crea primero el repo ALLInicio en GitHub"));
             }
