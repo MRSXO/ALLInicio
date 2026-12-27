@@ -201,7 +201,7 @@ public class MainActivity extends Activity {
                 App a = (App) view.getTag();
                 heroName.setText(a.name);
                 heroSub.setText("Pulsa OK para abrir");
-                if (abstractBg != null) abstractBg.tint(dominant(a.icon));
+                // Fondo fijo: sin cambio de color al enfocar apps.
                 heroIcon.setImageDrawable(a.icon.getConstantState() == null ? a.icon
                     : a.icon.getConstantState().newDrawable());
             }
@@ -875,7 +875,7 @@ public class MainActivity extends Activity {
             p.setColor(0xFFFF9F0A); cv.drawCircle(w * 0.30f, h * 1.02f, h * 0.34f, p);
             p.setColor(0xFFBF5AF2); cv.drawCircle(w * 0.82f, h * 1.05f, h * 0.30f, p);
             p.setColor(0x66000000); cv.drawRect(0, 0, w, h, p);
-            if (tintColor != 0) { p.setColor(tintColor); cv.drawRect(0, 0, w, h, p); }
+            // Sin tinte de color.
         }
     }
     private void instalarApk(String nombre) {
