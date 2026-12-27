@@ -42,6 +42,7 @@ public class MainActivity extends Activity {
     TextView weather, heroName, heroSub;
     boolean loading;
     AbstractBg abstractBg;
+    TextView updateBanner;
     View saver;
     final Handler idle = new Handler(Looper.getMainLooper());
     final Runnable showSaver = this::showSaver;
@@ -115,6 +116,19 @@ public class MainActivity extends Activity {
         buttons = new LinearLayout(this);
         bar.addView(buttons);
         page.addView(bar);
+        updateBanner = text("", 15);
+        updateBanner.setGravity(Gravity.CENTER);
+        updateBanner.setTypeface(Typeface.DEFAULT_BOLD);
+        updateBanner.setPadding(dp(16), dp(10), dp(16), dp(10));
+        GradientDrawable bannerBg = new GradientDrawable();
+        bannerBg.setColor(0xFF0A84FF); bannerBg.setCornerRadius(dp(18));
+        updateBanner.setBackground(bannerBg);
+        updateBanner.setVisibility(View.GONE);
+        updateBanner.setFocusable(true);
+        updateBanner.setOnClickListener(v -> checkUpdate());
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+        bp.setMargins(0, dp(8), 0, 0);
+        page.addView(updateBanner, bp);
         ScrollView scroll = new ScrollView(this);
         content = column();
         scroll.setVerticalScrollBarEnabled(false); scroll.setFadingEdgeLength(dp(48)); scroll.addView(content);
@@ -146,6 +160,7 @@ public class MainActivity extends Activity {
         greet();
         nightMode();
         startControl();
+        silentUpdateCheck();
         resetIdle();
     }
 
@@ -229,6 +244,7 @@ public class MainActivity extends Activity {
         button("Modo Cine", this::cinemaMode);
         button("HDMI 1", () -> hdmi(1));
         button("HDMI 2", () -> hdmi(2));
+        button("Mis series", this::editSeries);
         button("Actualizar", this::checkUpdate);
         button("Respaldo", this::backup);
         button("Tema", () -> new AlertDialog.Builder(this).setTitle("Color del tema")
@@ -313,6 +329,7 @@ public class MainActivity extends Activity {
         }
         List<App> recents = recentApps();
         dockRow(!recents.isEmpty() ? recents : favorites.isEmpty() ? streaming : favorites);
+        seriesRow();
         section("Mis apps creadas para ti", mine);
         section("Streaming", streaming);
         section("Todas las apps", apps);
@@ -630,6 +647,29 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    void silentUpdateCheck() {
+        if (System.currentTimeMillis() - prefs.getLong("lastUpdateCheck", 0) < 3600000) return;
+        prefs.edit().putLong("lastUpdateCheck", System.currentTimeMillis()).apply();
+        new Thread(() -> {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(
+                    "https://api.github.com/repos/MRSXO/ALLInicio/releases/latest").openConnection();
+                c.setRequestProperty("Accept", "application/vnd.github+json");
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream()))) {
+                    for (String line; (line = r.readLine()) != null; ) sb.append(line);
+                }
+                String tag = new JSONObject(sb.toString()).optString("tag_name", "");
+                int remote = Integer.parseInt(tag.replaceAll("[^0-9]", ""));
+                int local = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+                if (remote > local) runOnUiThread(() -> {
+                    updateBanner.setText("Nueva versión de ALLInicio disponible · Pulsa para actualizar");
+                    updateBanner.setVisibility(View.VISIBLE);
+                });
+            } catch (Exception e) { }
+        }).start();
+    }
+
     boolean controlOn;
     void startControl() {
         if (controlOn) return;
@@ -664,6 +704,14 @@ public class MainActivity extends Activity {
             if (cmd.equals("VOL_UP")) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI);
             else if (cmd.equals("VOL_DOWN")) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI);
             else if (cmd.equals("MUTE")) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, AudioManager.FLAG_SHOW_UI);
+            else if (cmd.startsWith("KEY ")) {
+                int code = Integer.parseInt(cmd.substring(4).trim());
+                runOnUiThread(() -> {
+                    long now = android.os.SystemClock.uptimeMillis();
+                    dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0));
+                    dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0));
+                });
+            }
             else if (cmd.equals("HOME")) runOnUiThread(() ->
                 startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
             else if (cmd.startsWith("OPEN ")) {
@@ -682,6 +730,87 @@ public class MainActivity extends Activity {
             out.write("OK\n".getBytes("UTF-8"));
             out.flush();
         } catch (Exception e) { }
+    }
+
+    void seriesRow() {
+        String saved = prefs.getString("series", "");
+        if (saved.isEmpty()) return;
+        TextView h = text("Mis series", 20);
+        h.setTextColor(0xCCFFFFFF); h.setTypeface(Typeface.DEFAULT_BOLD);
+        h.setPadding(dp(4), dp(22), 0, dp(10));
+        content.addView(h);
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(this);
+        for (String entry : saved.split(";;")) {
+            String[] parts = entry.split("\\|", 2);
+            if (parts.length < 2) continue;
+            String name = parts[0], platform = parts[1];
+            LinearLayout tile = column();
+            tile.setGravity(Gravity.CENTER);
+            style(tile);
+            TextView t = text(name, 17);
+            t.setTypeface(Typeface.DEFAULT_BOLD);
+            t.setGravity(Gravity.CENTER);
+            tile.addView(t);
+            TextView sub = text(platform, 13);
+            sub.setTextColor(0xFFAEAEB2);
+            sub.setGravity(Gravity.CENTER);
+            tile.addView(sub);
+            tile.setPadding(dp(22), dp(16), dp(22), dp(16));
+            tile.setOnClickListener(v -> openSeries(name, platform));
+            tile.setOnLongClickListener(v -> { editSeries(); return true; });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(220), dp(92));
+            lp.setMargins(dp(6), 0, dp(6), 0);
+            row.addView(tile, lp);
+        }
+        hs.addView(row);
+        content.addView(hs);
+    }
+
+    void openSeries(String name, String platform) {
+        String q = Uri.encode(name);
+        String url, pkg;
+        switch (platform) {
+            case "Crunchyroll": url = "https://www.crunchyroll.com/es/search?q=" + q; pkg = "com.crunchyroll.crunchyroid"; break;
+            case "Netflix": url = "https://www.netflix.com/search?q=" + q; pkg = "com.netflix.ninja"; break;
+            case "Disney+": url = "https://www.disneyplus.com/search?q=" + q; pkg = "com.disney.disneyplus"; break;
+            case "Max": url = "https://play.max.com/search?q=" + q; pkg = "com.wbd.stream"; break;
+            case "Prime Video": url = "https://www.primevideo.com/search/?phrase=" + q; pkg = "com.amazon.avod.thirdpartyclient"; break;
+            default: url = "https://www.youtube.com/results?search_query=" + q; pkg = "com.google.android.youtube.tv";
+        }
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(pkg)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (!start(i)) {
+            Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (launch == null) launch = getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
+            if (launch == null || !start(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)))
+                toast("No encontré " + platform + " en el proyector");
+            else toast("Busca «" + name + "» en " + platform);
+        }
+    }
+
+    void editSeries() {
+        String[] platforms = {"Crunchyroll", "Netflix", "Disney+", "Max", "Prime Video", "YouTube"};
+        EditText input = new EditText(this);
+        input.setHint("Nombre de la serie o anime");
+        input.setSingleLine();
+        new AlertDialog.Builder(this).setTitle("Agregar serie")
+            .setView(input)
+            .setItems(platforms, (d, i) -> {
+                String name = input.getText().toString().trim();
+                if (name.isEmpty()) { toast("Escribe primero el nombre"); return; }
+                String saved = prefs.getString("series", "");
+                String entry = name + "|" + platforms[i];
+                prefs.edit().putString("series", saved.isEmpty() ? entry : saved + ";;" + entry).apply();
+                render();
+                toast("«" + name + "» agregada a Mis series");
+            })
+            .setNegativeButton("Cancelar", null)
+            .setNeutralButton("Borrar todas", (d, w) -> {
+                prefs.edit().remove("series").apply(); render();
+            }).show();
+        input.requestFocus();
     }
 
     void dockRow(List<App> list) {
