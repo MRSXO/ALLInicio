@@ -852,6 +852,9 @@ public class MainActivity extends Activity {
             tile.addView(name);
             tile.setPadding(dp(18), dp(14), dp(18), dp(14));
             tile.setOnClickListener(v -> openApp(a));
+            tile.setAlpha(0f); tile.setTranslationY(dp(26));
+            tile.animate().alpha(1f).translationY(0).setDuration(420)
+                .setStartDelay(Math.min(40 * (row.getChildCount()), 400)).start();
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(76));
             p.setMargins(dp(6), 0, dp(6), 0);
             row.addView(tile, p);
@@ -868,15 +871,24 @@ public class MainActivity extends Activity {
         void tint(int c) { tintColor = c; invalidate(); }
         @Override protected void onDraw(Canvas cv) {
             int w = getWidth(), h = getHeight();
+            double t = System.currentTimeMillis() / 9000.0;
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
             p.setColor(0xFF0A0A0C); cv.drawRect(0, 0, w, h, p);
-            p.setColor(0xFF0E7C86); cv.drawCircle(w * 0.06f, h * 0.18f, h * 0.34f, p);
-            p.setColor(0xFFFFD60A); cv.drawCircle(w * 0.62f, -h * 0.10f, h * 0.30f, p);
-            p.setColor(0xFF64D2FF); cv.drawCircle(w * 0.98f, h * 0.30f, h * 0.38f, p);
-            p.setColor(0xFFFF9F0A); cv.drawCircle(w * 0.30f, h * 1.02f, h * 0.34f, p);
-            p.setColor(0xFFBF5AF2); cv.drawCircle(w * 0.82f, h * 1.05f, h * 0.30f, p);
+            orb(cv, p, 0xFF0E7C86, w * (0.06f + 0.05f * (float) Math.sin(t)),
+                h * (0.18f + 0.06f * (float) Math.cos(t * 0.8)), h * 0.34f);
+            orb(cv, p, 0xFFFFD60A, w * (0.62f + 0.06f * (float) Math.cos(t * 0.7)),
+                h * (-0.10f + 0.05f * (float) Math.sin(t * 0.9)), h * 0.30f);
+            orb(cv, p, 0xFF64D2FF, w * (0.98f + 0.04f * (float) Math.sin(t * 0.6 + 2)),
+                h * (0.30f + 0.07f * (float) Math.cos(t * 0.75 + 1)), h * 0.38f);
+            orb(cv, p, 0xFFFF9F0A, w * (0.30f + 0.07f * (float) Math.cos(t * 0.85 + 3)),
+                h * (1.02f + 0.04f * (float) Math.sin(t * 0.65)), h * 0.34f);
+            orb(cv, p, 0xFFBF5AF2, w * (0.82f + 0.05f * (float) Math.sin(t * 0.72 + 4)),
+                h * (1.05f + 0.05f * (float) Math.cos(t * 0.8 + 2)), h * 0.30f);
             p.setColor(0x66000000); cv.drawRect(0, 0, w, h, p);
-            // Sin tinte de color.
+            postInvalidateDelayed(50);
+        }
+        void orb(Canvas cv, Paint p, int color, float x, float y, float r) {
+            p.setColor(color); cv.drawCircle(x, y, r, p);
         }
     }
     private void instalarApk(String nombre) {
