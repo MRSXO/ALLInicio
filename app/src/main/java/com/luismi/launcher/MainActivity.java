@@ -76,12 +76,12 @@ public class MainActivity extends Activity {
         background.setColorFilter(0x80000000, PorterDuff.Mode.SRC_ATOP);
         root.addView(background);
         LinearLayout page = column();
-        page.setPadding(dp(40), dp(14), dp(40), 0);
+        page.setPadding(dp(56), dp(18), dp(56), 0);
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         TextClock clock = new TextClock(this);
         clock.setFormat12Hour("h:mm a"); clock.setFormat24Hour("HH:mm");
-        clock.setTextSize(38); clock.setTextColor(Color.WHITE); clock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL)); clock.setLetterSpacing(-0.02f);
+        clock.setTextSize(34); clock.setTextColor(Color.WHITE); clock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL)); clock.setLetterSpacing(-0.02f);
         TextClock date = new TextClock(this);
         date.setFormat12Hour("EEEE d 'de' MMMM"); date.setFormat24Hour("EEEE d 'de' MMMM");
         date.setTextLocale(new Locale("es", "MX"));
@@ -93,8 +93,8 @@ public class MainActivity extends Activity {
         LinearLayout hero = column();
         hero.setGravity(Gravity.CENTER);
         heroIcon = new ImageView(this);
-        hero.addView(heroIcon, new LinearLayout.LayoutParams(dp(56), dp(56)));
-        heroName = text("ALLInicio", 30);
+        hero.addView(heroIcon, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        heroName = text("ALLInicio", 26);
         heroName.setTypeface(Typeface.DEFAULT_BOLD);
         heroName.setGravity(Gravity.CENTER);
         heroName.setPadding(0, dp(8), 0, 0);
@@ -103,7 +103,7 @@ public class MainActivity extends Activity {
         heroSub.setTextColor(0xFFAEAEB2);
         heroSub.setGravity(Gravity.CENTER);
         hero.addView(heroSub);
-        page.addView(hero, new LinearLayout.LayoutParams(-1, dp(150)));
+        page.addView(hero, new LinearLayout.LayoutParams(-1, dp(122)));
         HorizontalScrollView bar = new HorizontalScrollView(this);
         bar.setHorizontalScrollBarEnabled(false);
         GradientDrawable dock = new GradientDrawable();
@@ -331,15 +331,16 @@ public class MainActivity extends Activity {
         List<App> recents = recentApps();
         dockRow(!recents.isEmpty() ? recents : favorites.isEmpty() ? streaming : favorites);
         seriesRow();
-        section("Mis apps creadas para ti", mine);
         section("Streaming", streaming);
+        section("Mis apps creadas para ti", mine);
         section("Todas las apps", apps);
     }
 
     void section(String title, List<App> list) {
-        TextView h = text(title, 20);
-        h.setTextColor(0xCCFFFFFF); h.setTypeface(Typeface.DEFAULT_BOLD);
-        h.setPadding(dp(4), dp(22), 0, dp(10));
+        TextView h = text(title.toUpperCase(Locale.US), 13);
+        h.setTextColor(0xFFAEAEB2); h.setTypeface(Typeface.DEFAULT_BOLD);
+        h.setLetterSpacing(0.14f);
+        h.setPadding(dp(8), dp(26), 0, dp(8));
         content.addView(h);
         if (list.isEmpty()) { TextView e = text("Sin apps por ahora", 14); e.setTextColor(0xFF8E8E93); e.setPadding(dp(4),0,0,dp(8)); content.addView(e); }
         LinearLayout row = null;
@@ -358,7 +359,7 @@ public class MainActivity extends Activity {
             name.setSingleLine(); name.setEllipsize(TextUtils.TruncateAt.END); name.setGravity(Gravity.CENTER);
             card.addView(name, new LinearLayout.LayoutParams(-1, -2));
             card.setOnClickListener(v -> openApp(a));
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(118), 1);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(112), 1);
             p.setMargins(dp(6), dp(6), dp(6), dp(6));
             row.addView(card, p);
         }
