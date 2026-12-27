@@ -185,8 +185,8 @@ public class MainActivity extends Activity {
 
     void style(View v) {
         GradientDrawable normal = new GradientDrawable(), focus = new GradientDrawable();
-        normal.setColor(0x24FFFFFF); normal.setStroke(dp(1), 0x38FFFFFF); normal.setCornerRadius(dp(18));
-        focus.setColor(0x60FFFFFF); focus.setStroke(dp(2), 0xE6FFFFFF); focus.setCornerRadius(dp(18));
+        normal.setColor(0x24FFFFFF); normal.setStroke(dp(1), 0x38FFFFFF); normal.setCornerRadius(dp(22));
+        focus.setColor(0x60FFFFFF); focus.setStroke(dp(2), 0xE6FFFFFF); focus.setCornerRadius(dp(22));
         StateListDrawable s = new StateListDrawable();
         s.addState(new int[]{android.R.attr.state_focused}, focus);
         s.addState(new int[]{android.R.attr.state_pressed}, focus);
@@ -194,8 +194,8 @@ public class MainActivity extends Activity {
         v.setBackground(s);
         v.setFocusable(true);
         v.setOnFocusChangeListener((view, focused) -> {
-            view.animate().scaleX(focused ? 1.05f : 1f).scaleY(focused ? 1.05f : 1f)
-                .setDuration(160).start();
+            view.animate().scaleX(focused ? 1.08f : 1f).scaleY(focused ? 1.08f : 1f)
+                .setDuration(220).start();
             view.setElevation(focused ? dp(12) : 0);
             if (focused && view.getTag() instanceof App && heroName != null) {
                 App a = (App) view.getTag();
