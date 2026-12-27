@@ -245,6 +245,7 @@ public class MainActivity extends Activity {
         button("HDMI 1", () -> hdmi(1));
         button("HDMI 2", () -> hdmi(2));
         button("Mis series", this::editSeries);
+        button("Archivos", this::fileBrowser);
         button("Actualizar", this::checkUpdate);
         button("Respaldo", this::backup);
         button("Tema", () -> new AlertDialog.Builder(this).setTitle("Color del tema")
@@ -899,6 +900,126 @@ public class MainActivity extends Activity {
             startActivity(i);
         } catch (Exception e) {
             toast("Abre Descargas e instala " + nombre);
+        }
+    }
+
+    void fileBrowser() {
+        new Thread(() -> {
+            java.util.List<java.io.File> apks = new java.util.ArrayList<>();
+            java.util.List<java.io.File> otros = new java.util.ArrayList<>();
+            java.io.File[] bases = {
+                android.os.Environment.getExternalStoragePublicDirectory(
+                    android.os.Environment.DIRECTORY_DOWNLOADS),
+                android.os.Environment.getExternalStorageDirectory(),
+                new java.io.File(android.os.Environment.getExternalStorageDirectory(), "Documents"),
+                new java.io.File(android.os.Environment.getExternalStorageDirectory(), "PasaRapido"),
+                new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(
+                    android.os.Environment.DIRECTORY_DOWNLOADS), "PasaRapido")
+            };
+            java.util.Set<String> vistos = new java.util.HashSet<>();
+            for (java.io.File base : bases) scanFiles(base, 2, apks, otros, vistos);
+            java.util.Collections.sort(apks, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+            java.util.Collections.sort(otros, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+            runOnUiThread(() -> showFiles(apks, otros));
+        }).start();
+        toast("Buscando archivos…");
+    }
+
+    void scanFiles(java.io.File dir, int depth, java.util.List<java.io.File> apks,
+                   java.util.List<java.io.File> otros, java.util.Set<String> vistos) {
+        if (dir == null || depth < 0) return;
+        java.io.File[] files;
+        try { files = dir.listFiles(); } catch (Exception e) { return; }
+        if (files == null) return;
+        for (java.io.File f : files) {
+            if (f.isDirectory()) {
+                String n = f.getName();
+                if (!n.startsWith(".") && !n.equals("Android")) scanFiles(f, depth - 1, apks, otros, vistos);
+            } else if (vistos.add(f.getAbsolutePath())) {
+                if (f.getName().toLowerCase().endsWith(".apk")) apks.add(f);
+                else if (otros.size() < 80) otros.add(f);
+            }
+        }
+    }
+
+    String fileSize(long bytes) {
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1024 * 1024) return (bytes / 1024) + " KB";
+        return String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576.0);
+    }
+
+    void showFiles(java.util.List<java.io.File> apks, java.util.List<java.io.File> otros) {
+        LinearLayout page = column();
+        page.setPadding(dp(28), dp(20), dp(28), dp(20));
+        page.setBackgroundColor(0xFF101014);
+        TextView h1 = text("Mis APKs (" + apks.size() + ")", 22);
+        h1.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        page.addView(h1);
+        if (apks.isEmpty()) page.addView(text("No hay APKs en Descargas todavía.", 15));
+        for (java.io.File f : apks) {
+            TextView row = text("⬇  " + f.getName() + "   ·   " + fileSize(f.length()), 16);
+            row.setPadding(dp(16), dp(12), dp(16), dp(12));
+            style(row);
+            row.setOnClickListener(v -> installFile(f));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.setMargins(0, dp(4), 0, dp(4));
+            page.addView(row, lp);
+        }
+        TextView h2 = text("Archivos recientes", 22);
+        h2.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        h2.setPadding(0, dp(22), 0, dp(6));
+        page.addView(h2);
+        if (otros.isEmpty()) page.addView(text("Sin archivos.", 15));
+        for (java.io.File f : otros) {
+            TextView row = text(f.getName() + "   ·   " + fileSize(f.length()), 15);
+            row.setPadding(dp(16), dp(10), dp(16), dp(10));
+            style(row);
+            row.setOnClickListener(v -> openFile(f));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.setMargins(0, dp(3), 0, dp(3));
+            page.addView(row, lp);
+        }
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(page);
+        new AlertDialog.Builder(this).setView(scroll)
+            .setNegativeButton("Cerrar", null).show();
+    }
+
+    void installFile(java.io.File f) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26
+                    && !getPackageManager().canRequestPackageInstalls()) {
+                toast("Permite instalar apps desde ALLInicio y toca el APK otra vez");
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    android.net.Uri.parse("package:" + getPackageName())));
+                return;
+            }
+            android.net.Uri uri = android.net.Uri.parse(
+                "content://" + getPackageName() + ".files/" + f.getName());
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) {
+            toast("No se pudo abrir el instalador");
+        }
+    }
+
+    void openFile(java.io.File f) {
+        String name = f.getName().toLowerCase();
+        String type = name.endsWith(".mp4") || name.endsWith(".mkv") ? "video/*"
+            : name.endsWith(".mp3") ? "audio/*"
+            : name.endsWith(".jpg") || name.endsWith(".png") || name.endsWith(".webp") ? "image/*"
+            : name.endsWith(".pdf") ? "application/pdf" : "*/*";
+        try {
+            android.net.Uri uri = android.net.Uri.parse(
+                "content://" + getPackageName() + ".files/" + f.getName());
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, type);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) {
+            toast("Ninguna app puede abrir este archivo");
         }
     }
 
