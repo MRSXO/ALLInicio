@@ -827,42 +827,59 @@ public class MainActivity extends Activity {
 
     void dockRow(List<App> list) {
         if (list.isEmpty()) return;
+        TextView h = text("RUEDA DE APLICACIONES", 13);
+        h.setTextColor(0xFFAEAEB2); h.setTypeface(Typeface.DEFAULT_BOLD);
+        h.setLetterSpacing(0.14f);
+        h.setPadding(dp(8), dp(18), 0, dp(6));
+        content.addView(h);
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
-        GradientDrawable dockBg = new GradientDrawable();
-        dockBg.setColor(0x33FFFFFF); dockBg.setStroke(dp(1), 0x40FFFFFF); dockBg.setCornerRadius(dp(30));
-        hs.setBackground(dockBg);
-        hs.setPadding(dp(14), dp(12), dp(14), dp(12));
+        hs.setClipChildren(false);
+        hs.setPadding(dp(14), dp(18), dp(14), dp(18));
         LinearLayout row = new LinearLayout(this);
-        int max = Math.min(list.size(), 8);
+        row.setClipChildren(false);
+        int max = Math.min(list.size(), 12);
         for (int i = 0; i < max; i++) {
             App a = list.get(i);
-            LinearLayout tile = new LinearLayout(this);
-            tile.setOrientation(LinearLayout.HORIZONTAL);
-            tile.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout tile = column();
+            tile.setGravity(Gravity.CENTER);
             tile.setTag(a);
             style(tile);
             ImageView icon = new ImageView(this);
             icon.setImageDrawable(a.icon.getConstantState() == null ? a.icon
                 : a.icon.getConstantState().newDrawable());
-            tile.addView(icon, new LinearLayout.LayoutParams(dp(44), dp(44)));
-            TextView name = text(a.name, 16);
+            tile.addView(icon, new LinearLayout.LayoutParams(dp(66), dp(66)));
+            TextView name = text(a.name, 14);
             name.setTypeface(Typeface.DEFAULT_BOLD);
             name.setSingleLine();
-            name.setPadding(dp(12), 0, dp(6), 0);
-            tile.addView(name);
-            tile.setPadding(dp(18), dp(14), dp(18), dp(14));
+            name.setGravity(Gravity.CENTER);
+            name.setPadding(0, dp(10), 0, 0);
+            tile.addView(name, new LinearLayout.LayoutParams(-1, -2));
+            tile.setPadding(dp(12), dp(16), dp(12), dp(14));
             tile.setOnClickListener(v -> openApp(a));
+            final int index = i;
+            tile.setRotationY((index - 2) * 10f);
             tile.setAlpha(0f); tile.setTranslationY(dp(26));
             tile.animate().alpha(1f).translationY(0).setDuration(420)
-                .setStartDelay(Math.min(40 * (row.getChildCount()), 400)).start();
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(76));
-            p.setMargins(dp(6), 0, dp(6), 0);
+                .setStartDelay(Math.min(40 * index, 400)).start();
+            View.OnFocusChangeListener base = tile.getOnFocusChangeListener();
+            tile.setOnFocusChangeListener((view, focused) -> {
+                if (base != null) base.onFocusChange(view, focused);
+                view.animate().rotationY(focused ? 0f : (index - 2) * 10f)
+                    .scaleX(focused ? 1.14f : 1f).scaleY(focused ? 1.14f : 1f)
+                    .setDuration(240).start();
+                if (focused) {
+                    int center = view.getLeft() - (hs.getWidth() - view.getWidth()) / 2;
+                    hs.smoothScrollTo(Math.max(0, center), 0);
+                }
+            });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(158), dp(158));
+            p.setMargins(dp(8), dp(8), dp(8), dp(8));
             row.addView(tile, p);
         }
         hs.addView(row);
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
-        hp.setMargins(0, dp(10), 0, dp(4));
+        hp.setMargins(0, dp(2), 0, dp(4));
         content.addView(hs, hp);
     }
 
