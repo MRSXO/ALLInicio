@@ -878,4 +878,28 @@ public class MainActivity extends Activity {
             if (tintColor != 0) { p.setColor(tintColor); cv.drawRect(0, 0, w, h, p); }
         }
     }
+    private void instalarApk(String nombre) {
+        try {
+            java.io.File f = new java.io.File(
+                android.os.Environment.getExternalStoragePublicDirectory(
+                    android.os.Environment.DIRECTORY_DOWNLOADS), nombre);
+            if (!f.exists()) { toast("No encontré el archivo descargado"); return; }
+            if (android.os.Build.VERSION.SDK_INT >= 26
+                    && !getPackageManager().canRequestPackageInstalls()) {
+                toast("Permite instalar apps desde ALLInicio y toca Actualizar otra vez");
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    android.net.Uri.parse("package:" + getPackageName())));
+                return;
+            }
+            android.net.Uri uri = android.net.Uri.parse(
+                "content://" + getPackageName() + ".files/" + nombre);
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) {
+            toast("Abre Descargas e instala " + nombre);
+        }
+    }
+
 }
