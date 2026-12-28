@@ -901,7 +901,7 @@ public class MainActivity extends Activity {
             boolean pawing = System.currentTimeMillis() - pawAt < 450;
             float bob = sleeping ? 0 : (float)Math.sin(System.currentTimeMillis() / 280.0) * d(2);
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-            int body = 0xFFF5A623, dark = 0xFFB96A00, cream = 0xFFFFF3E0;
+            int body = 0xFF9AA0A6, dark = 0xFF5F6368, cream = 0xFFE8EAED;
             float cx = x, cy = y + bob, r = d(17);
             p.setColor(body);
             Path earL = new Path(); earL.moveTo(cx - r * 0.8f, cy - r * 0.55f); earL.lineTo(cx - r * 0.95f, cy - r * 1.35f); earL.lineTo(cx - r * 0.15f, cy - r * 0.95f); earL.close(); cv.drawPath(earL, p);
