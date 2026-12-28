@@ -222,6 +222,16 @@ public class MainActivity extends Activity {
         buttons.addView(t, p);
     }
 
+    String museTopic() {
+        String code = prefs.getString("museCode", "");
+        if (code.isEmpty()) { code = String.valueOf(100000 + new java.util.Random().nextInt(900000)); prefs.edit().putString("museCode", code).apply(); }
+        return "allinicio-" + code;
+    }
+    void museCode() {
+        new AlertDialog.Builder(this).setTitle("🤖 Control desde Muse")
+            .setMessage("Dile a Muse en el chat este código:\n\n" + prefs.getString("museCode", museTopic().substring(10)) + "\n\nCon eso Muse puede abrir apps, mover el volumen y navegar tu proyector desde el chat. No lo compartas con nadie más.")
+            .setPositiveButton("Entendido", null).show();
+    }
     void catSettings() {
         String[] opts = {"Color: gris", "Color: naranja", "Color: negro", "Color: blanco", "Tamaño: chico", "Tamaño: normal", "Tamaño: grande", prefs.getBoolean("catSound", true) ? "Sonido: SÍ (tocar para silenciar)" : "Sonido: NO (tocar para activar)"};
         new AlertDialog.Builder(this).setTitle("🐱 Tu gato").setItems(opts, (d, i) -> {
@@ -238,6 +248,7 @@ public class MainActivity extends Activity {
         button("Predeterminada", this::setDefault);
         button("Favoritas", this::pickFavorites);
         button("🐱 Gato", this::catSettings);
+        button("🤖 Muse", this::museCode);
         button("Optimizar", () -> toast("RAM liberada: " + freeMemory() + " MB"));
         button("Modo Juego: " + (prefs.getBoolean("game", false) ? "SÍ" : "NO"), () -> {
             boolean on = !prefs.getBoolean("game", false);
@@ -715,6 +726,27 @@ public class MainActivity extends Activity {
             } catch (Exception e) { }
         }).start();
         new Thread(() -> {
+            long since = System.currentTimeMillis() / 1000;
+            while (true) {
+                try {
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL("https://ntfy.sh/" + museTopic() + "/json?poll=1&since=" + since).openConnection();
+                    c.setConnectTimeout(10000); c.setReadTimeout(30000);
+                    BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream()));
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        try {
+                            JSONObject o = new JSONObject(line);
+                            if (o.optLong("time", 0) > since) since = o.optLong("time", since);
+                            String msg = o.optString("message", "").trim();
+                            if (!msg.isEmpty()) executeCommand(msg);
+                        } catch (Exception ignored) { }
+                    }
+                    br.close();
+                } catch (Exception e) { try { Thread.sleep(15000); } catch (Exception ignored) { } }
+                try { Thread.sleep(8000); } catch (Exception ignored) { }
+            }
+        }).start();
+        new Thread(() -> {
             try (ServerSocket server = new ServerSocket(8790)) {
                 while (true) {
                     Socket client = server.accept();
@@ -729,6 +761,19 @@ public class MainActivity extends Activity {
              OutputStream out = client.getOutputStream()) {
             String cmd = in.readLine();
             if (cmd == null) return;
+            if (cmd.equals("LIST")) {
+                loadApps();
+                StringBuilder sb = new StringBuilder();
+                for (App a : apps) sb.append(a.pkg).append("\t").append(a.name).append("\n");
+                out.write(sb.toString().getBytes("UTF-8"));
+            } else executeCommand(cmd);
+            out.write("OK\n".getBytes("UTF-8"));
+            out.flush();
+        } catch (Exception e) { }
+    }
+
+    void executeCommand(String cmd) {
+        try {
             AudioManager am = getSystemService(AudioManager.class);
             if (cmd.equals("VOL_UP")) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI);
             else if (cmd.equals("VOL_DOWN")) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI);
@@ -750,14 +795,7 @@ public class MainActivity extends Activity {
                     if (i == null) i = getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
                     if (i != null) start(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 });
-            } else if (cmd.equals("LIST")) {
-                loadApps();
-                StringBuilder sb = new StringBuilder();
-                for (App a : apps) sb.append(a.pkg).append("\t").append(a.name).append("\n");
-                out.write(sb.toString().getBytes("UTF-8"));
             }
-            out.write("OK\n".getBytes("UTF-8"));
-            out.flush();
         } catch (Exception e) { }
     }
 
