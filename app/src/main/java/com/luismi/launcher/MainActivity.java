@@ -248,6 +248,7 @@ public class MainActivity extends Activity {
         button("Predeterminada", this::setDefault);
         button("Favoritas", this::pickFavorites);
         button("🐱 Gato", this::catSettings);
+        button("🔥 Burnice", this::burnicePanel);
         button("🤖 Muse", this::museCode);
         button("Optimizar", () -> toast("RAM liberada: " + freeMemory() + " MB"));
         button("Modo Juego: " + (prefs.getBoolean("game", false) ? "SÍ" : "NO"), () -> {
@@ -506,6 +507,11 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
+        if (request == 77 && result == RESULT_OK && data != null) {
+            java.util.ArrayList<String> heard = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+            if (heard != null && !heard.isEmpty()) burniceCommand(heard.get(0));
+            return;
+        }
         if (request != 1 || result != RESULT_OK || data == null || data.getData() == null) return;
         try (InputStream in = getContentResolver().openInputStream(data.getData()); OutputStream out = new FileOutputStream(photo())) {
             byte[] buf = new byte[65536];
@@ -820,7 +826,7 @@ public class MainActivity extends Activity {
             else if (cmd.equals("UPDATE")) runOnUiThread(this::checkUpdate);
             else if (cmd.startsWith("REMIND ")) { String m = cmd.substring(7).trim(); String cur = prefs.getString("reminders", ""); prefs.edit().putString("reminders", cur.isEmpty() ? m : cur + ";;" + m).apply(); runOnUiThread(() -> { toast("Recordatorio guardado"); render(); }); }
             else if (cmd.equals("REMIND_CLEAR")) { prefs.edit().remove("reminders").apply(); runOnUiThread(this::render); }
-            else if (cmd.startsWith("MSG ")) { String m = cmd.substring(4); runOnUiThread(() -> new AlertDialog.Builder(this).setTitle("🤖 Muse").setMessage(m).setPositiveButton("OK", null).show()); }
+            else if (cmd.startsWith("MSG ")) { String m = cmd.substring(4); runOnUiThread(() -> showBanner(m)); }
             else if (cmd.startsWith("SLEEP ")) { int min = Integer.parseInt(cmd.substring(6).trim()); runOnUiThread(() -> { toast("ALLInicio se duerme en " + min + " min"); new android.os.Handler(getMainLooper()).postDelayed(this::showSaver, min * 60000L); }); }
             else if (cmd.equals("HOME")) runOnUiThread(() ->
                 startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
@@ -833,6 +839,124 @@ public class MainActivity extends Activity {
                 });
             }
         } catch (Exception e) { }
+    }
+
+
+    // ===== Burnice dentro de ALLInicio (gadget sin placa) =====
+    android.speech.tts.TextToSpeech burniceTts;
+    void burniceSay(String msg) {
+        showBanner(msg);
+        try {
+            if (burniceTts == null) burniceTts = new android.speech.tts.TextToSpeech(this, st -> {
+                if (st == android.speech.tts.TextToSpeech.SUCCESS) {
+                    burniceTts.setLanguage(new Locale("es", "MX"));
+                    burniceTts.setPitch(1.35f); burniceTts.setSpeechRate(1.08f);
+                    burniceTts.speak(msg, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "burnice");
+                }
+            });
+            else burniceTts.speak(msg, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "burnice");
+        } catch (Exception e) { }
+    }
+    int burniceStat(String key, int def) {
+        long last = prefs.getLong("burniceLast", 0);
+        long now = System.currentTimeMillis();
+        int hunger = prefs.getInt("burniceHunger", 80);
+        int happy = prefs.getInt("burniceHappy", 80);
+        if (last > 0) {
+            int hours = (int) ((now - last) / 3600000L);
+            if (hours > 0) {
+                hunger = Math.max(0, hunger - hours * 3);
+                happy = Math.max(0, happy - hours * 2);
+                prefs.edit().putInt("burniceHunger", hunger).putInt("burniceHappy", happy).putLong("burniceLast", now).apply();
+            }
+        } else prefs.edit().putLong("burniceLast", now).apply();
+        return key.equals("hunger") ? hunger : happy;
+    }
+    String burniceFace() {
+        int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        if (h >= 23 || h < 6) return "( -_-) zzz";
+        if (burniceStat("hunger", 80) < 30) return "( >_< ) ¡tengo hambre!";
+        if (burniceStat("happy", 80) < 30) return "( ._. ) juega conmigo";
+        return "( ^o^ ) ¡Three, two, one... fire!";
+    }
+    void burnicePanel() {
+        long born = prefs.getLong("burniceBorn", 0);
+        if (born == 0) { born = System.currentTimeMillis(); prefs.edit().putLong("burniceBorn", born).apply(); }
+        int days = (int) ((System.currentTimeMillis() - born) / 86400000L);
+        String stage = days < 1 ? "bebé" : days < 3 ? "chiquita" : days < 7 ? "creciendo" : "grande";
+        String msg = burniceFace() + "\n\nEtapa: " + stage + " · Día " + (days + 1)
+            + "\n🍗 Hambre: " + burniceStat("hunger", 80) + "/100"
+            + "\n💗 Felicidad: " + burniceStat("happy", 80) + "/100"
+            + "\n\nDime: «abre YouTube», «sube el volumen», «clima», «recordatorio comprar pilas»…";
+        new AlertDialog.Builder(this).setTitle("🔥 Burnice")
+            .setMessage(msg)
+            .setItems(new String[]{"🎤 Hablarle", "🍗 Darle de comer", "🎮 Jugar con ella", "✍️ Escribirle"}, (d, i) -> {
+                if (i == 0) {
+                    Intent rec = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                    rec.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                    rec.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "es-MX");
+                    rec.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Dile algo a Burnice");
+                    try { startActivityForResult(rec, 77); }
+                    catch (Exception e) { toast("Este aparato no tiene reconocimiento de voz; escríbele"); burniceWrite(); }
+                } else if (i == 1) {
+                    prefs.edit().putInt("burniceHunger", Math.min(100, burniceStat("hunger", 80) + 30))
+                        .putInt("burniceHappy", Math.min(100, burniceStat("happy", 80) + 10)).apply();
+                    burniceSay("¡Ñam ñam! Gracias, Luismi.");
+                } else if (i == 2) {
+                    prefs.edit().putInt("burniceHappy", Math.min(100, burniceStat("happy", 80) + 30))
+                        .putInt("burniceHunger", Math.max(0, burniceStat("hunger", 80) - 5)).apply();
+                    burniceSay("¡Three, two, one... fire! ¡Eso fue divertido!");
+                } else burniceWrite();
+            })
+            .setNegativeButton("Cerrar", null).show();
+    }
+    void burniceWrite() {
+        EditText input = new EditText(this);
+        input.setHint("Ej.: abre Netflix / sube el volumen / clima");
+        new AlertDialog.Builder(this).setTitle("🔥 Dile a Burnice").setView(input)
+            .setPositiveButton("Enviar", (d, w) -> burniceCommand(input.getText().toString()))
+            .setNegativeButton("Cancelar", null).show();
+        input.requestFocus();
+    }
+    void burniceCommand(String raw) {
+        String cmd = raw == null ? "" : raw.trim().toLowerCase(new Locale("es", "MX"));
+        if (cmd.isEmpty()) return;
+        prefs.edit().putInt("burniceHappy", Math.min(100, burniceStat("happy", 80) + 3)).apply();
+        if (cmd.contains("volumen") && (cmd.contains("sube") || cmd.contains("más") || cmd.contains("mas"))) { executeCommand("VOL_UP"); burniceSay("¡Volumen arriba!"); return; }
+        if (cmd.contains("volumen") && (cmd.contains("baja") || cmd.contains("menos"))) { executeCommand("VOL_DOWN"); burniceSay("Volumen abajo."); return; }
+        if (cmd.contains("silencio") || cmd.contains("mute")) { executeCommand("MUTE"); burniceSay("Silencio."); return; }
+        if (cmd.contains("clima") || cmd.contains("tiempo")) { burniceSay(prefs.getString("weather", "Mérida")); return; }
+        if (cmd.contains("hora")) { burniceSay("Son las " + new java.text.SimpleDateFormat("h:mm a", new Locale("es", "MX")).format(new Date())); return; }
+        if (cmd.startsWith("recordatorio")) {
+            String m = raw.trim().substring(Math.min(raw.trim().length(), 12)).trim();
+            if (!m.isEmpty()) { executeCommand("REMIND " + m); burniceSay("Recordatorio guardado: " + m); return; }
+        }
+        if (cmd.contains("optimiza")) { burniceSay("RAM liberada: " + freeMemory() + " MB"); return; }
+        if (cmd.contains("cine")) { cinemaMode(); burniceSay("Modo Cine, ¡a ver pelis!"); return; }
+        if (cmd.contains("inicio") || cmd.contains("home")) { render(); burniceSay("¡De vuelta al inicio!"); return; }
+        // Abrir app por nombre
+        String target = cmd.replace("abre ", "").replace("abrir ", "").replace("pon ", "").trim();
+        if (apps != null) for (App a : apps) {
+            if (a.name.toLowerCase(new Locale("es", "MX")).contains(target) && target.length() >= 3) {
+                burniceSay("Abriendo " + a.name + ". ¡Fire!");
+                openApp(a);
+                return;
+            }
+        }
+        burniceSay("Escuché: «" + raw.trim() + "». Para eso pregúntame en el chat, Luismi.");
+    }
+
+    void showBanner(String m) {
+        TextView b = text("🤖  " + m, 18);
+        b.setTextColor(Color.WHITE); b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setPadding(dp(22), dp(16), dp(22), dp(16));
+        GradientDrawable bg = new GradientDrawable(); bg.setColor(0xE61C1C1E); bg.setStroke(dp(1), 0x66FFFFFF); bg.setCornerRadius(dp(20));
+        b.setBackground(bg); b.setElevation(dp(16));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+        lp.setMargins(dp(40), dp(28), dp(40), 0);
+        ((FrameLayout) getWindow().getDecorView()).addView(b, lp);
+        b.setAlpha(0f); b.animate().alpha(1f).setDuration(300).start();
+        new android.os.Handler(getMainLooper()).postDelayed(() -> b.animate().alpha(0f).setDuration(400).withEndAction(() -> ((FrameLayout) getWindow().getDecorView()).removeView(b)).start(), 8000);
     }
 
     void remindersSection() {
