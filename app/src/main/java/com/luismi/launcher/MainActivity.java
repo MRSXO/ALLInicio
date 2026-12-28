@@ -104,7 +104,7 @@ public class MainActivity extends Activity {
         heroSub.setTextColor(0xFFAEAEB2);
         heroSub.setGravity(Gravity.CENTER);
         hero.addView(heroSub);
-        page.addView(hero, new LinearLayout.LayoutParams(-1, dp(122)));
+        hero.setVisibility(View.GONE); page.addView(hero, new LinearLayout.LayoutParams(-1, 0));
         HorizontalScrollView bar = new HorizontalScrollView(this);
         bar.setHorizontalScrollBarEnabled(false);
         GradientDrawable dock = new GradientDrawable();
@@ -356,8 +356,8 @@ public class MainActivity extends Activity {
             return;
         }
         List<App> recents = recentApps();
-        dockRow(!recents.isEmpty() ? recents : favorites.isEmpty() ? streaming : favorites);
         remindersSection();
+        dockRow(!recents.isEmpty() ? recents : favorites.isEmpty() ? streaming : favorites);
         seriesRow();
         section("Streaming", streaming);
         section("Mis apps creadas para ti", mine);
@@ -748,7 +748,7 @@ public class MainActivity extends Activity {
                     while ((line = br.readLine()) != null) {
                         try {
                             JSONObject o = new JSONObject(line);
-                            if (o.optLong("time", 0) > since) since = o.optLong("time", since);
+                            if (o.optLong("time", 0) >= since) since = o.optLong("time", since) + 1;
                             String msg = o.optString("message", "").trim();
                             if (!msg.isEmpty()) executeCommand(msg);
                         } catch (Exception ignored) { }
