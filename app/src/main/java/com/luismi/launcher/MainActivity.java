@@ -42,6 +42,7 @@ public class MainActivity extends Activity {
     TextView weather, heroName, heroSub;
     boolean loading;
     AbstractBg abstractBg;
+    CatView cat;
     TextView updateBanner;
     View saver;
     final Handler idle = new Handler(Looper.getMainLooper());
@@ -136,6 +137,8 @@ public class MainActivity extends Activity {
         root.addView(page);
         tint = new View(this);
         root.addView(tint);
+        cat = new CatView(this);
+        root.addView(cat);
         setContentView(root);
         loadBackground();
         buildButtons();
@@ -197,6 +200,7 @@ public class MainActivity extends Activity {
             view.animate().scaleX(focused ? 1.08f : 1f).scaleY(focused ? 1.08f : 1f)
                 .setDuration(220).start();
             view.setElevation(focused ? dp(12) : 0);
+            if (focused && cat != null) view.post(() -> { int[] loc = new int[2]; view.getLocationOnScreen(loc); cat.moveTo(loc[0] + view.getWidth() - dp(6), loc[1] - dp(10)); });
             if (focused && view.getTag() instanceof App && heroName != null) {
                 App a = (App) view.getTag();
                 heroName.setText(a.name);
@@ -600,6 +604,7 @@ public class MainActivity extends Activity {
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         boolean wasSaver = saver != null && saver.getVisibility() == View.VISIBLE;
         resetIdle();
+        if (cat != null) { cat.wake(); if (e.getAction() == KeyEvent.ACTION_DOWN && (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER || e.getKeyCode() == KeyEvent.KEYCODE_ENTER)) cat.paw(); }
         if (wasSaver) return true;
         return super.dispatchKeyEvent(e);
     }
@@ -881,6 +886,50 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
         hp.setMargins(0, dp(2), 0, dp(4));
         content.addView(hs, hp);
+    }
+
+    static class CatView extends View {
+        float x = 120, y = 300, tx = 120, ty = 300; long lastMove = System.currentTimeMillis(), pawAt = 0;
+        CatView(Context c) { super(c); setClickable(false); setFocusable(false); }
+        int d(int v) { return (int)(v * getResources().getDisplayMetrics().density); }
+        void moveTo(float nx, float ny) { tx = nx; ty = ny; lastMove = System.currentTimeMillis(); invalidate(); }
+        void wake() { lastMove = System.currentTimeMillis(); invalidate(); }
+        void paw() { pawAt = System.currentTimeMillis(); invalidate(); }
+        @Override protected void onDraw(Canvas cv) {
+            x += (tx - x) * 0.18f; y += (ty - y) * 0.18f;
+            boolean sleeping = System.currentTimeMillis() - lastMove > 20000;
+            boolean pawing = System.currentTimeMillis() - pawAt < 450;
+            float bob = sleeping ? 0 : (float)Math.sin(System.currentTimeMillis() / 280.0) * d(2);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            int body = 0xFFF5A623, dark = 0xFFB96A00, cream = 0xFFFFF3E0;
+            float cx = x, cy = y + bob, r = d(17);
+            p.setColor(body);
+            Path earL = new Path(); earL.moveTo(cx - r * 0.8f, cy - r * 0.55f); earL.lineTo(cx - r * 0.95f, cy - r * 1.35f); earL.lineTo(cx - r * 0.15f, cy - r * 0.95f); earL.close(); cv.drawPath(earL, p);
+            Path earR = new Path(); earR.moveTo(cx + r * 0.8f, cy - r * 0.55f); earR.lineTo(cx + r * 0.95f, cy - r * 1.35f); earR.lineTo(cx + r * 0.15f, cy - r * 0.95f); earR.close(); cv.drawPath(earR, p);
+            cv.drawCircle(cx, cy, r, p);
+            p.setColor(cream); cv.drawOval(new RectF(cx - r * 0.55f, cy + r * 0.15f, cx + r * 0.55f, cy + r * 0.95f), p);
+            p.setColor(dark); p.setStrokeWidth(d(2)); p.setStyle(Paint.Style.STROKE);
+            cv.drawLine(cx - r * 0.3f, cy - r * 0.95f, cx - r * 0.3f, cy - r * 0.65f, p);
+            cv.drawLine(cx, cy - r, cx, cy - r * 0.7f, p);
+            cv.drawLine(cx + r * 0.3f, cy - r * 0.95f, cx + r * 0.3f, cy - r * 0.65f, p);
+            p.setStyle(Paint.Style.FILL); p.setColor(0xFF1C1C1E);
+            if (sleeping) {
+                p.setStrokeWidth(d(2)); p.setStyle(Paint.Style.STROKE);
+                cv.drawLine(cx - r * 0.55f, cy - r * 0.1f, cx - r * 0.2f, cy - r * 0.1f, p);
+                cv.drawLine(cx + r * 0.2f, cy - r * 0.1f, cx + r * 0.55f, cy - r * 0.1f, p);
+                p.setStyle(Paint.Style.FILL); p.setColor(Color.WHITE); p.setTextSize(d(15)); p.setTypeface(Typeface.DEFAULT_BOLD);
+                cv.drawText("z", cx + r * 0.9f, cy - r * 0.9f, p); p.setTextSize(d(20)); cv.drawText("Z", cx + r * 1.25f, cy - r * 1.35f, p);
+            } else {
+                cv.drawCircle(cx - r * 0.38f, cy - r * 0.12f, d(3), p);
+                cv.drawCircle(cx + r * 0.38f, cy - r * 0.12f, d(3), p);
+            }
+            p.setColor(0xFFFF7B93); Path nose = new Path(); nose.moveTo(cx - d(4), cy + r * 0.28f); nose.lineTo(cx + d(4), cy + r * 0.28f); nose.lineTo(cx, cy + r * 0.48f); nose.close(); cv.drawPath(nose, p);
+            p.setColor(0xFF8E8E93); p.setStrokeWidth(d(1));
+            cv.drawLine(cx - r * 1.15f, cy + r * 0.25f, cx - r * 0.55f, cy + r * 0.35f, p);
+            cv.drawLine(cx + r * 0.55f, cy + r * 0.35f, cx + r * 1.15f, cy + r * 0.25f, p);
+            if (pawing) { p.setColor(body); cv.drawCircle(cx + r * 1.05f, cy + r * 0.75f, d(9), p); p.setColor(0xFFFF7B93); cv.drawCircle(cx + r * 1.05f, cy + r * 0.75f, d(4), p); }
+            postInvalidateDelayed(50);
+        }
     }
 
     static class AbstractBg extends View {
