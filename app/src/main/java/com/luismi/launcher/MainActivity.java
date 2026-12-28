@@ -559,7 +559,10 @@ public class MainActivity extends Activity {
         r.remove(a.pkg); r.remove("");
         r.add(0, a.pkg);
         while (r.size() > 8) r.remove(r.size() - 1);
-        prefs.edit().putString("recents", String.join(",", r)).apply();
+        int bucket = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) / 6;
+        String key = "use_" + a.pkg + "_" + bucket;
+        prefs.edit().putString("recents", String.join(",", r)).putInt(key, prefs.getInt(key, 0) + 1)
+            .putInt("use_" + a.pkg, prefs.getInt("use_" + a.pkg, 0) + 1).apply();
         if (!start(a.intent)) toast("No se pudo abrir " + a.name);
     }
 
@@ -568,6 +571,22 @@ public class MainActivity extends Activity {
         if (apps == null) return out;
         for (String pkg : prefs.getString("recents", "").split(","))
             for (App a : apps) if (a.pkg.equals(pkg)) out.add(a);
+        return out;
+    }
+
+    List<App> smartApps() {
+        List<App> out = new ArrayList<>();
+        if (apps == null) return out;
+        int bucket = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) / 6;
+        List<App> scored = new ArrayList<>();
+        for (App a : apps) if (prefs.getInt("use_" + a.pkg, 0) > 0) scored.add(a);
+        scored.sort((x, y) -> {
+            int sx = prefs.getInt("use_" + x.pkg + "_" + bucket, 0) * 3 + prefs.getInt("use_" + x.pkg, 0);
+            int sy = prefs.getInt("use_" + y.pkg + "_" + bucket, 0) * 3 + prefs.getInt("use_" + y.pkg, 0);
+            return Integer.compare(sy, sx);
+        });
+        for (App a : scored) { out.add(a); if (out.size() >= 12) break; }
+        if (out.isEmpty()) return recentApps();
         return out;
     }
 
