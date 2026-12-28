@@ -846,6 +846,8 @@ public class MainActivity extends Activity {
     android.speech.tts.TextToSpeech burniceTts;
     void burniceSay(String msg) {
         showBanner(msg);
+        String key = prefs.getString("elevenKey", "");
+        if (!key.isEmpty()) { elevenSay(msg, key); return; }
         try {
             if (burniceTts == null) burniceTts = new android.speech.tts.TextToSpeech(this, st -> {
                 if (st == android.speech.tts.TextToSpeech.SUCCESS) {
@@ -856,6 +858,54 @@ public class MainActivity extends Activity {
             });
             else burniceTts.speak(msg, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "burnice");
         } catch (Exception e) { }
+    }
+
+    void elevenSay(String msg, String key) {
+        new Thread(() -> {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL("https://api.elevenlabs.io/v1/text-to-speech/JAtgSdn6UFZBhsYnHlgk").openConnection();
+                c.setRequestMethod("POST");
+                c.setRequestProperty("xi-api-key", key);
+                c.setRequestProperty("Content-Type", "application/json");
+                c.setConnectTimeout(15000); c.setReadTimeout(30000);
+                c.setDoOutput(true);
+                JSONObject body = new JSONObject();
+                body.put("text", msg);
+                body.put("model_id", "eleven_multilingual_v2");
+                try (OutputStream os = c.getOutputStream()) { os.write(body.toString().getBytes("UTF-8")); }
+                if (c.getResponseCode() != 200) { runOnUiThread(() -> toast("ElevenLabs rechazó la clave o se acabaron los créditos")); return; }
+                File f = new File(getCacheDir(), "burnice.mp3");
+                try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(f)) {
+                    byte[] buf = new byte[16384];
+                    for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+                }
+                runOnUiThread(() -> {
+                    try {
+                        android.media.MediaPlayer mp = new android.media.MediaPlayer();
+                        mp.setDataSource(f.getPath());
+                        mp.setOnCompletionListener(android.media.MediaPlayer::release);
+                        mp.prepare(); mp.start();
+                    } catch (Exception e) { }
+                });
+            } catch (Exception e) { }
+        }).start();
+    }
+    void elevenKey() {
+        EditText input = new EditText(this);
+        input.setHint("Pega tu clave de ElevenLabs");
+        input.setSingleLine();
+        String cur = prefs.getString("elevenKey", "");
+        if (!cur.isEmpty()) input.setText(cur);
+        new AlertDialog.Builder(this).setTitle("🔑 Clave de ElevenLabs")
+            .setMessage("Se guarda solo en este aparato. Con ella Burnice habla con su voz de ElevenLabs.")
+            .setView(input)
+            .setPositiveButton("Guardar", (d, w) -> {
+                prefs.edit().putString("elevenKey", input.getText().toString().trim()).apply();
+                burniceSay("¡Hola, Luismi! Ya tengo mi voz de verdad. Three, two, one... fire!");
+            })
+            .setNeutralButton("Quitar clave", (d, w) -> prefs.edit().remove("elevenKey").apply())
+            .setNegativeButton("Cancelar", null).show();
+        input.requestFocus();
     }
     int burniceStat(String key, int def) {
         long last = prefs.getLong("burniceLast", 0);
@@ -890,7 +940,7 @@ public class MainActivity extends Activity {
             + "\n\nDime: «abre YouTube», «sube el volumen», «clima», «recordatorio comprar pilas»…";
         new AlertDialog.Builder(this).setTitle("🔥 Burnice")
             .setMessage(msg)
-            .setItems(new String[]{"🎤 Hablarle", "🍗 Darle de comer", "🎮 Jugar con ella", "✍️ Escribirle"}, (d, i) -> {
+            .setItems(new String[]{"🎤 Hablarle", "🍗 Darle de comer", "🎮 Jugar con ella", "✍️ Escribirle", "🔑 Clave de ElevenLabs"}, (d, i) -> {
                 if (i == 0) {
                     Intent rec = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                     rec.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
@@ -906,7 +956,8 @@ public class MainActivity extends Activity {
                     prefs.edit().putInt("burniceHappy", Math.min(100, burniceStat("happy", 80) + 30))
                         .putInt("burniceHunger", Math.max(0, burniceStat("hunger", 80) - 5)).apply();
                     burniceSay("¡Three, two, one... fire! ¡Eso fue divertido!");
-                } else burniceWrite();
+                } else if (i == 3) burniceWrite();
+                else elevenKey();
             })
             .setNegativeButton("Cerrar", null).show();
     }
