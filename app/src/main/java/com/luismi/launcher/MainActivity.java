@@ -137,7 +137,7 @@ public class MainActivity extends Activity {
         root.addView(page);
         tint = new View(this);
         root.addView(tint);
-        cat = new CatView(this);
+        cat = new CatView(this); cat.applyPrefs(prefs);
         root.addView(cat);
         setContentView(root);
         loadBackground();
@@ -222,10 +222,22 @@ public class MainActivity extends Activity {
         buttons.addView(t, p);
     }
 
+    void catSettings() {
+        String[] opts = {"Color: gris", "Color: naranja", "Color: negro", "Color: blanco", "Tamaño: chico", "Tamaño: normal", "Tamaño: grande", prefs.getBoolean("catSound", true) ? "Sonido: SÍ (tocar para silenciar)" : "Sonido: NO (tocar para activar)"};
+        new AlertDialog.Builder(this).setTitle("🐱 Tu gato").setItems(opts, (d, i) -> {
+            if (i < 4) prefs.edit().putInt("catColor", i).apply();
+            else if (i < 7) prefs.edit().putInt("catSize", i - 4).apply();
+            else prefs.edit().putBoolean("catSound", !prefs.getBoolean("catSound", true)).apply();
+            if (cat != null) { cat.applyPrefs(prefs); cat.paw(); }
+            toast("Gato actualizado");
+        }).show();
+    }
+
     void buildButtons() {
         buttons.removeAllViews();
         button("Predeterminada", this::setDefault);
         button("Favoritas", this::pickFavorites);
+        button("🐱 Gato", this::catSettings);
         button("Optimizar", () -> toast("RAM liberada: " + freeMemory() + " MB"));
         button("Modo Juego: " + (prefs.getBoolean("game", false) ? "SÍ" : "NO"), () -> {
             boolean on = !prefs.getBoolean("game", false);
@@ -604,7 +616,7 @@ public class MainActivity extends Activity {
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         boolean wasSaver = saver != null && saver.getVisibility() == View.VISIBLE;
         resetIdle();
-        if (cat != null) { cat.wake(); if (e.getAction() == KeyEvent.ACTION_DOWN && (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER || e.getKeyCode() == KeyEvent.KEYCODE_ENTER)) cat.paw(); }
+        if (cat != null) { cat.wake(); if (e.getAction() == KeyEvent.ACTION_DOWN) { int k = e.getKeyCode(); if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) cat.push(); else if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN) cat.ball(); else if (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN) cat.meow(prefs.getBoolean("catSound", true)); } }
         if (wasSaver) return true;
         return super.dispatchKeyEvent(e);
     }
@@ -889,45 +901,91 @@ public class MainActivity extends Activity {
     }
 
     static class CatView extends View {
-        float x = 120, y = 300, tx = 120, ty = 300; long lastMove = System.currentTimeMillis(), pawAt = 0;
+        float x = 120, y = 300, tx = 120, ty = 300, speed = 0;
+        long lastMove = System.currentTimeMillis(), pawAt = 0, ballAt = 0, dizzyAt = 0, pushAt = 0;
+        int colorIdx = 0, sizeIdx = 1;
         CatView(Context c) { super(c); setClickable(false); setFocusable(false); }
         int d(int v) { return (int)(v * getResources().getDisplayMetrics().density); }
-        void moveTo(float nx, float ny) { tx = nx; ty = ny; lastMove = System.currentTimeMillis(); invalidate(); }
+        void applyPrefs(SharedPreferences p) { colorIdx = p.getInt("catColor", 0); sizeIdx = p.getInt("catSize", 1); invalidate(); }
+        void moveTo(float nx, float ny) { float dist = (float)Math.hypot(nx - tx, ny - ty); if (dist > d(260)) dizzyAt = System.currentTimeMillis(); tx = nx; ty = ny; lastMove = System.currentTimeMillis(); invalidate(); }
         void wake() { lastMove = System.currentTimeMillis(); invalidate(); }
         void paw() { pawAt = System.currentTimeMillis(); invalidate(); }
+        void push() { pushAt = System.currentTimeMillis(); paw(); }
+        void ball() { ballAt = System.currentTimeMillis(); invalidate(); }
+        void meow(boolean sound) { paw(); if (!sound) return; try { android.media.ToneGenerator tg = new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 40); tg.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 180); postDelayed(tg::release, 300); } catch (Exception ignored) {} }
         @Override protected void onDraw(Canvas cv) {
-            x += (tx - x) * 0.18f; y += (ty - y) * 0.18f;
-            boolean sleeping = System.currentTimeMillis() - lastMove > 20000;
-            boolean pawing = System.currentTimeMillis() - pawAt < 450;
-            float bob = sleeping ? 0 : (float)Math.sin(System.currentTimeMillis() / 280.0) * d(2);
+            float px = x, py = y;
+            x += (tx - x) * 0.16f; y += (ty - y) * 0.16f;
+            speed = (float)Math.hypot(x - px, y - py);
+            long now = System.currentTimeMillis();
+            boolean sleeping = now - lastMove > 20000;
+            boolean pawing = now - pawAt < 450;
+            boolean balling = now - ballAt < 700;
+            boolean dizzy = now - dizzyAt < 1600;
+            boolean pushing = now - pushAt < 800;
+            float scale = sizeIdx == 0 ? 0.75f : sizeIdx == 2 ? 1.35f : 1f;
+            float r = d(17) * scale;
+            int[][] cols = {{0xFF9AA0A6, 0xFF5F6368, 0xFFE8EAED}, {0xFFF5A623, 0xFFB96A00, 0xFFFFF3E0}, {0xFF3C4043, 0xFF202124, 0xFF80868B}, {0xFFF8F9FA, 0xFFDADCE0, 0xFFFFFFFF}};
+            int body = cols[colorIdx][0], dark = cols[colorIdx][1], cream = cols[colorIdx][2];
+            float bob = sleeping ? 0 : (float)Math.sin(now / 260.0) * d(2) * scale;
+            float cx = x, cy = y + bob;
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-            int body = 0xFF9AA0A6, dark = 0xFF5F6368, cream = 0xFFE8EAED;
-            float cx = x, cy = y + bob, r = d(17);
+            // sombra
+            p.setColor(0x55000000); cv.drawOval(new RectF(cx - r * 1.5f, cy + r * 1.55f, cx + r * 1.5f, cy + r * 1.95f), p);
+            cv.save();
+            if (dizzy) cv.rotate(160, cx, cy + r * 0.6f);
+            if (balling) cv.rotate((now - ballAt) / 700f * 360f, cx, cy + r * 0.6f);
+            if (pushing) cv.translate(r * 0.35f, 0);
+            // cola
+            p.setColor(body); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(r * 0.42f); p.setStrokeCap(Paint.Cap.ROUND);
+            float wag = (float)Math.sin(now / 300.0) * r * 0.5f;
+            Path tail = new Path(); tail.moveTo(cx - r * 1.1f, cy + r * 1.15f); tail.quadTo(cx - r * 2.1f, cy + r * 0.9f, cx - r * 1.9f + wag, cy - r * 0.1f); cv.drawPath(tail, p);
+            p.setStyle(Paint.Style.FILL);
+            // cuerpo
+            cv.drawOval(new RectF(cx - r * 1.25f, cy + r * 0.35f, cx + r * 1.25f, cy + r * 1.75f), p);
+            p.setColor(cream); cv.drawOval(new RectF(cx - r * 0.65f, cy + r * 0.75f, cx + r * 0.65f, cy + r * 1.7f), p);
+            // patas
             p.setColor(body);
+            float step = speed > 2 && !sleeping ? (float)Math.sin(now / 90.0) * r * 0.22f : 0;
+            cv.drawOval(new RectF(cx - r * 1.05f, cy + r * 1.45f + step, cx - r * 0.35f, cy + r * 1.95f + step), p);
+            cv.drawOval(new RectF(cx + r * 0.35f, cy + r * 1.45f - step, cx + r * 1.05f, cy + r * 1.95f - step), p);
+            // orejas
             Path earL = new Path(); earL.moveTo(cx - r * 0.8f, cy - r * 0.55f); earL.lineTo(cx - r * 0.95f, cy - r * 1.35f); earL.lineTo(cx - r * 0.15f, cy - r * 0.95f); earL.close(); cv.drawPath(earL, p);
             Path earR = new Path(); earR.moveTo(cx + r * 0.8f, cy - r * 0.55f); earR.lineTo(cx + r * 0.95f, cy - r * 1.35f); earR.lineTo(cx + r * 0.15f, cy - r * 0.95f); earR.close(); cv.drawPath(earR, p);
-            cv.drawCircle(cx, cy, r, p);
+            p.setColor(0xFFFFB3C1);
+            Path inL = new Path(); inL.moveTo(cx - r * 0.68f, cy - r * 0.68f); inL.lineTo(cx - r * 0.78f, cy - r * 1.12f); inL.lineTo(cx - r * 0.32f, cy - r * 0.88f); inL.close(); cv.drawPath(inL, p);
+            Path inR = new Path(); inR.moveTo(cx + r * 0.68f, cy - r * 0.68f); inR.lineTo(cx + r * 0.78f, cy - r * 1.12f); inR.lineTo(cx + r * 0.32f, cy - r * 0.88f); inR.close(); cv.drawPath(inR, p);
+            // cabeza con volumen
+            p.setColor(body); cv.drawCircle(cx, cy, r, p);
+            p.setColor(0x33FFFFFF); cv.drawCircle(cx - r * 0.35f, cy - r * 0.4f, r * 0.55f, p);
             p.setColor(cream); cv.drawOval(new RectF(cx - r * 0.55f, cy + r * 0.15f, cx + r * 0.55f, cy + r * 0.95f), p);
             p.setColor(dark); p.setStrokeWidth(d(2)); p.setStyle(Paint.Style.STROKE);
             cv.drawLine(cx - r * 0.3f, cy - r * 0.95f, cx - r * 0.3f, cy - r * 0.65f, p);
             cv.drawLine(cx, cy - r, cx, cy - r * 0.7f, p);
             cv.drawLine(cx + r * 0.3f, cy - r * 0.95f, cx + r * 0.3f, cy - r * 0.65f, p);
             p.setStyle(Paint.Style.FILL); p.setColor(0xFF1C1C1E);
-            if (sleeping) {
+            if (sleeping || dizzy) {
                 p.setStrokeWidth(d(2)); p.setStyle(Paint.Style.STROKE);
-                cv.drawLine(cx - r * 0.55f, cy - r * 0.1f, cx - r * 0.2f, cy - r * 0.1f, p);
-                cv.drawLine(cx + r * 0.2f, cy - r * 0.1f, cx + r * 0.55f, cy - r * 0.1f, p);
-                p.setStyle(Paint.Style.FILL); p.setColor(Color.WHITE); p.setTextSize(d(15)); p.setTypeface(Typeface.DEFAULT_BOLD);
-                cv.drawText("z", cx + r * 0.9f, cy - r * 0.9f, p); p.setTextSize(d(20)); cv.drawText("Z", cx + r * 1.25f, cy - r * 1.35f, p);
+                if (dizzy) {
+                    cv.drawLine(cx - r * 0.55f, cy - r * 0.3f, cx - r * 0.2f, cy + r * 0.05f, p); cv.drawLine(cx - r * 0.55f, cy + r * 0.05f, cx - r * 0.2f, cy - r * 0.3f, p);
+                    cv.drawLine(cx + r * 0.2f, cy - r * 0.3f, cx + r * 0.55f, cy + r * 0.05f, p); cv.drawLine(cx + r * 0.2f, cy + r * 0.05f, cx + r * 0.55f, cy - r * 0.3f, p);
+                } else {
+                    cv.drawLine(cx - r * 0.55f, cy - r * 0.1f, cx - r * 0.2f, cy - r * 0.1f, p);
+                    cv.drawLine(cx + r * 0.2f, cy - r * 0.1f, cx + r * 0.55f, cy - r * 0.1f, p);
+                }
+                p.setStyle(Paint.Style.FILL);
+                if (sleeping) { p.setColor(Color.WHITE); p.setTextSize(d(15)); p.setTypeface(Typeface.DEFAULT_BOLD); cv.drawText("z", cx + r * 0.9f, cy - r * 0.9f, p); p.setTextSize(d(20)); cv.drawText("Z", cx + r * 1.25f, cy - r * 1.35f, p); }
             } else {
-                cv.drawCircle(cx - r * 0.38f, cy - r * 0.12f, d(3), p);
-                cv.drawCircle(cx + r * 0.38f, cy - r * 0.12f, d(3), p);
+                cv.drawCircle(cx - r * 0.38f, cy - r * 0.12f, d(3) * scale, p);
+                cv.drawCircle(cx + r * 0.38f, cy - r * 0.12f, d(3) * scale, p);
+                p.setColor(Color.WHITE); cv.drawCircle(cx - r * 0.38f + d(1), cy - r * 0.12f - d(1), d(1), p); cv.drawCircle(cx + r * 0.38f + d(1), cy - r * 0.12f - d(1), d(1), p);
             }
-            p.setColor(0xFFFF7B93); Path nose = new Path(); nose.moveTo(cx - d(4), cy + r * 0.28f); nose.lineTo(cx + d(4), cy + r * 0.28f); nose.lineTo(cx, cy + r * 0.48f); nose.close(); cv.drawPath(nose, p);
+            p.setColor(0xFFFF7B93); Path nose = new Path(); nose.moveTo(cx - d(4) * scale, cy + r * 0.28f); nose.lineTo(cx + d(4) * scale, cy + r * 0.28f); nose.lineTo(cx, cy + r * 0.48f); nose.close(); cv.drawPath(nose, p);
             p.setColor(0xFF8E8E93); p.setStrokeWidth(d(1));
             cv.drawLine(cx - r * 1.15f, cy + r * 0.25f, cx - r * 0.55f, cy + r * 0.35f, p);
             cv.drawLine(cx + r * 0.55f, cy + r * 0.35f, cx + r * 1.15f, cy + r * 0.25f, p);
-            if (pawing) { p.setColor(body); cv.drawCircle(cx + r * 1.05f, cy + r * 0.75f, d(9), p); p.setColor(0xFFFF7B93); cv.drawCircle(cx + r * 1.05f, cy + r * 0.75f, d(4), p); }
+            if (pawing || pushing) { p.setColor(body); float px2 = cx + r * (pushing ? 1.5f : 1.05f), py2 = cy + r * 0.75f; cv.drawCircle(px2, py2, d(9) * scale, p); p.setColor(0xFFFF7B93); cv.drawCircle(px2, py2, d(4) * scale, p); }
+            cv.restore();
             postInvalidateDelayed(50);
         }
     }
