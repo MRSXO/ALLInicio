@@ -137,7 +137,7 @@ public class MainActivity extends Activity {
         root.addView(page);
         tint = new View(this);
         root.addView(tint);
-        cat = new CatView(this); cat.applyPrefs(prefs);
+        cat = new CatView(this); cat.applyPrefs(prefs); cat.setVisibility(View.GONE);
         root.addView(cat);
         setContentView(root);
         loadBackground();
@@ -786,6 +786,9 @@ public class MainActivity extends Activity {
                     dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0));
                 });
             }
+            else if (cmd.equals("UPDATE")) runOnUiThread(this::checkUpdate);
+            else if (cmd.startsWith("MSG ")) { String m = cmd.substring(4); runOnUiThread(() -> new AlertDialog.Builder(this).setTitle("🤖 Muse").setMessage(m).setPositiveButton("OK", null).show()); }
+            else if (cmd.startsWith("SLEEP ")) { int min = Integer.parseInt(cmd.substring(6).trim()); runOnUiThread(() -> { toast("ALLInicio se duerme en " + min + " min"); new android.os.Handler(getMainLooper()).postDelayed(this::showSaver, min * 60000L); }); }
             else if (cmd.equals("HOME")) runOnUiThread(() ->
                 startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
             else if (cmd.startsWith("OPEN ")) {
