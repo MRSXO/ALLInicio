@@ -68,9 +68,9 @@ public class MainActivity extends Activity {
 
         FrameLayout root = new FrameLayout(this);
         GradientDrawable rootBg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            new int[]{0xFF1C1C1E, 0xFF000000, 0xFF101014});
+            new int[]{0xFF000000, 0xFF000000, 0xFF000000});
         root.setBackground(rootBg);
-        abstractBg = new AbstractBg(this);
+        abstractBg = new AbstractBg(this); abstractBg.setVisibility(View.GONE);
         root.addView(abstractBg);
         background = new ImageView(this);
         background.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -188,8 +188,8 @@ public class MainActivity extends Activity {
 
     void style(View v) {
         GradientDrawable normal = new GradientDrawable(), focus = new GradientDrawable();
-        normal.setColor(0x24FFFFFF); normal.setStroke(dp(1), 0x38FFFFFF); normal.setCornerRadius(dp(22));
-        focus.setColor(0x60FFFFFF); focus.setStroke(dp(2), 0xE6FFFFFF); focus.setCornerRadius(dp(22));
+        normal.setColor(0xFF1C1C1E); normal.setStroke(dp(1), 0xFF2C2C2E); normal.setCornerRadius(dp(16));
+        focus.setColor(0xFF2C2C2E); focus.setStroke(dp(2), 0xFFFFFFFF); focus.setCornerRadius(dp(16));
         StateListDrawable s = new StateListDrawable();
         s.addState(new int[]{android.R.attr.state_focused}, focus);
         s.addState(new int[]{android.R.attr.state_pressed}, focus);
