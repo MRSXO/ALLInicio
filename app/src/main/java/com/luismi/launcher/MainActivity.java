@@ -357,6 +357,7 @@ public class MainActivity extends Activity {
         }
         List<App> recents = recentApps();
         dockRow(!recents.isEmpty() ? recents : favorites.isEmpty() ? streaming : favorites);
+        remindersSection();
         seriesRow();
         section("Streaming", streaming);
         section("Mis apps creadas para ti", mine);
@@ -616,9 +617,20 @@ public class MainActivity extends Activity {
             c.setTextSize(90); c.setTextColor(Color.WHITE);
             c.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
             c.setGravity(Gravity.CENTER);
-            f.addView(c, new FrameLayout.LayoutParams(-1, -1));
+            LinearLayout col = column(); col.setGravity(Gravity.CENTER);
+            col.addView(c);
+            TextView info = text("", 18); info.setTextColor(0xFFAEAEB2); info.setGravity(Gravity.CENTER); info.setPadding(dp(40), dp(10), dp(40), 0);
+            info.setTag("saverInfo"); col.addView(info);
+            f.addView(col, new FrameLayout.LayoutParams(-1, -1));
             saver = f;
             ((FrameLayout) getWindow().getDecorView()).addView(saver, new FrameLayout.LayoutParams(-1, -1));
+        }
+        TextView info = saver.findViewWithTag("saverInfo");
+        if (info != null) {
+            String saved = prefs.getString("reminders", "");
+            String[] ideas = {"¿Vemos un capítulo de tu serie?", "Modo cine: pídeselo a Muse en el chat", "Revisa tus recordatorios al despertar", "Un rato de Xbox Cloud no cae mal", "Pídele a Muse que te ponga un recordatorio"};
+            String idea = ideas[(int)(System.currentTimeMillis() / 3600000 % ideas.length)];
+            info.setText(saved.isEmpty() ? idea : "🔔 " + saved.replace(";;", "\n🔔 ") + "\n\n" + idea);
         }
         saver.setVisibility(View.VISIBLE);
         saver.bringToFront();
@@ -787,6 +799,8 @@ public class MainActivity extends Activity {
                 });
             }
             else if (cmd.equals("UPDATE")) runOnUiThread(this::checkUpdate);
+            else if (cmd.startsWith("REMIND ")) { String m = cmd.substring(7).trim(); String cur = prefs.getString("reminders", ""); prefs.edit().putString("reminders", cur.isEmpty() ? m : cur + ";;" + m).apply(); runOnUiThread(() -> { toast("Recordatorio guardado"); render(); }); }
+            else if (cmd.equals("REMIND_CLEAR")) { prefs.edit().remove("reminders").apply(); runOnUiThread(this::render); }
             else if (cmd.startsWith("MSG ")) { String m = cmd.substring(4); runOnUiThread(() -> new AlertDialog.Builder(this).setTitle("🤖 Muse").setMessage(m).setPositiveButton("OK", null).show()); }
             else if (cmd.startsWith("SLEEP ")) { int min = Integer.parseInt(cmd.substring(6).trim()); runOnUiThread(() -> { toast("ALLInicio se duerme en " + min + " min"); new android.os.Handler(getMainLooper()).postDelayed(this::showSaver, min * 60000L); }); }
             else if (cmd.equals("HOME")) runOnUiThread(() ->
@@ -800,6 +814,32 @@ public class MainActivity extends Activity {
                 });
             }
         } catch (Exception e) { }
+    }
+
+    void remindersSection() {
+        String saved = prefs.getString("reminders", "");
+        TextView h = text("🔔 RECORDATORIOS", 13);
+        h.setTextColor(0xFFAEAEB2); h.setTypeface(Typeface.DEFAULT_BOLD); h.setLetterSpacing(0.14f);
+        h.setPadding(dp(8), dp(26), 0, dp(8));
+        content.addView(h);
+        if (saved.isEmpty()) {
+            TextView e = text("Pídele a Muse en el chat: «ponme un recordatorio de…» y aparecerá aquí.", 14);
+            e.setTextColor(0xFF8E8E93); e.setPadding(dp(8), 0, dp(8), dp(8)); content.addView(e);
+            return;
+        }
+        for (String r : saved.split(";;")) {
+            TextView card = text("🔔  " + r, 16);
+            card.setTextColor(Color.WHITE); card.setPadding(dp(18), dp(14), dp(18), dp(14)); style(card);
+            card.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Recordatorio").setMessage(r)
+                .setPositiveButton("Ya lo hice, borrar", (d, w) -> {
+                    StringBuilder sb = new StringBuilder();
+                    for (String x : prefs.getString("reminders", "").split(";;")) if (!x.equals(r)) { if (sb.length() > 0) sb.append(";;"); sb.append(x); }
+                    prefs.edit().putString("reminders", sb.toString()).apply(); render();
+                }).setNegativeButton("Dejarlo", null).show());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.setMargins(dp(6), dp(4), dp(6), dp(4));
+            content.addView(card, lp);
+        }
     }
 
     void seriesRow() {
