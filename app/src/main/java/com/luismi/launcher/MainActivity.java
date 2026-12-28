@@ -826,7 +826,7 @@ public class MainActivity extends Activity {
             else if (cmd.equals("UPDATE")) runOnUiThread(this::checkUpdate);
             else if (cmd.startsWith("REMIND ")) { String m = cmd.substring(7).trim(); String cur = prefs.getString("reminders", ""); prefs.edit().putString("reminders", cur.isEmpty() ? m : cur + ";;" + m).apply(); runOnUiThread(() -> { toast("Recordatorio guardado"); render(); }); }
             else if (cmd.equals("REMIND_CLEAR")) { prefs.edit().remove("reminders").apply(); runOnUiThread(this::render); }
-            else if (cmd.startsWith("MSG ")) { String m = cmd.substring(4); runOnUiThread(() -> showBanner(m)); }
+            else if (cmd.startsWith("MSG ")) { String m = cmd.substring(4); runOnUiThread(() -> burniceSay(m)); }
             else if (cmd.startsWith("SLEEP ")) { int min = Integer.parseInt(cmd.substring(6).trim()); runOnUiThread(() -> { toast("ALLInicio se duerme en " + min + " min"); new android.os.Handler(getMainLooper()).postDelayed(this::showSaver, min * 60000L); }); }
             else if (cmd.equals("HOME")) runOnUiThread(() ->
                 startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
